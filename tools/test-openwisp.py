@@ -879,6 +879,20 @@ def status_tests(server, trusted, work):
     answer = json.loads(done.stdout)
     check('status.py status on a machine with no config.xml: the configuration not read said, exit 0',
           (done.returncode, answer['state'], answer['error']['code'], answer['enabled']), (0, 'unreadable', 'config', False))
+    answers = {}
+    kept_config = settings.CONFIG
+    settings.CONFIG = os.path.join(FIXTURES, 'config.xml')
+    try:
+        for command in ('status', 'summary'):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                status.main(['status.py', command])
+            answers[command] = json.loads(out.getvalue())
+    finally:
+        settings.CONFIG = kept_config
+    check('status.py summary: the page\'s answer without the grids\' rows - status keeps them for the grids',
+          (sorted(set(answers['status']) - set(answers['summary'])), answers['summary']['counts'] == answers['status']['counts']),
+          (['clients', 'points'], True))
 
     # radius.php giving no answer: said, kept, and not tried again each minute
     broken = os.path.join(work, 'radius-broken')

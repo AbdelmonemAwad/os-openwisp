@@ -176,12 +176,13 @@ namespace {
     $answer = ['state' => 'connected', 'counts' => ['points' => 2], 'points' => [['id' => 'a', 'name' => 'ap-hall'], ['id' => 'b', 'name' => 'ap-roof']],
                'clients' => [['id' => 'c', 'point' => 'ap-hall']], 'radius' => ['enabled' => false]];
     Backend::$answers['openwisp status'] = json_encode($answer);
+    Backend::$answers['openwisp summary'] = json_encode(array_diff_key($answer, ['points' => 1, 'clients' => 1]));
     $service = new OPNsense\OpenWISP\Api\ServiceController();
 
     fresh();
     $got = $service->statusAction();
     check($got['state'] === 'connected' && !isset($got['points']) && !isset($got['clients']) && $got['counts'] === ['points' => 2] &&
-          Backend::$asked === ['openwisp status'], 'status: the status script\'s answer, without the lists');
+          Backend::$asked === ['openwisp summary'], 'status: the summary action - the rows never cross configd for the cards');
     fresh();
     $got = $service->pointsAction();
     check($got['rows'] === $answer['points'] && $got['sort'] === 'name' && Backend::$asked === ['openwisp status'],
@@ -194,6 +195,7 @@ namespace {
           'the Clients grid: its rows, sorted by access point, what a search looks in');
 
     Backend::$answers['openwisp status'] = 'Execute error';
+    Backend::$answers['openwisp summary'] = 'Execute error';
     $got = $service->statusAction();
     check($got['state'] === 'unreadable' && $got['error']['code'] === 'unreadable' && $got['error']['detail'] === 'No answer could be read.',
           'status: an answer that is no JSON said as such');
@@ -257,11 +259,11 @@ namespace {
     /* every configd action the API asks for is the plugin's, and each script's own command */
     $actions = file_get_contents(dirname(__DIR__) . '/src/opnsense/service/conf/actions.d/actions_openwisp.conf');
     preg_match_all('/^\[(\w+)\]\ncommand:(\S+) (\w+)$/m', $actions, $found);
-    check($found[1] === ['status', 'refresh', 'test'] && $found[3] === ['status', 'refresh', 'test'] &&
+    check($found[1] === ['status', 'summary', 'refresh', 'test'] && $found[3] === ['status', 'summary', 'refresh', 'test'] &&
           array_unique($found[2]) === ['/usr/local/opnsense/scripts/openwisp/status.py'],
-          'configd: status, refresh and test, each status.py\'s command of the same name');
-    check(preg_match_all('/^errors:no$/m', $actions) === 3 && preg_match_all('/^type:script_output$/m', $actions) === 3 &&
-          preg_match_all('/^message:\S/m', $actions) === 3, 'configd: each errors:no, script_output and a message, as the standard asks');
+          'configd: status, summary, refresh and test, each status.py\'s command of the same name');
+    check(preg_match_all('/^errors:no$/m', $actions) === 4 && preg_match_all('/^type:script_output$/m', $actions) === 4 &&
+          preg_match_all('/^message:\S/m', $actions) === 4, 'configd: each errors:no, script_output and a message, as the standard asks');
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);

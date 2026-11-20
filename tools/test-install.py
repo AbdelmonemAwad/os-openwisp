@@ -228,9 +228,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the read each minute: as root, status.py read', [(c[:6], c[6:8]) for c in cron],
           [(['*', '*', '*', '*', '*', 'root'], ['/usr/local/opnsense/scripts/openwisp/status.py', 'read'])])
     actions = box.read('/usr/local/opnsense/service/conf/actions.d/actions_openwisp.conf')
-    check('configd\'s actions: status, refresh, test, each status.py\'s own command',
+    check('configd\'s actions: status, summary, refresh, test, each status.py\'s own command',
           re.findall(r'^\[(\w+)\]\ncommand:(\S+ \w+)$', actions, re.M),
           [('status', '/usr/local/opnsense/scripts/openwisp/status.py status'),
+           ('summary', '/usr/local/opnsense/scripts/openwisp/status.py summary'),
            ('refresh', '/usr/local/opnsense/scripts/openwisp/status.py refresh'),
            ('test', '/usr/local/opnsense/scripts/openwisp/status.py test')])
 

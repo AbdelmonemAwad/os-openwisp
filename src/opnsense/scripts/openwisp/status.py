@@ -8,9 +8,11 @@ from its REST API and kept for the page (the plan's reader).
 
     status.py read       cron's, each minute: the server read where the plugin is on, its answer kept
                          in /var/db/os-openwisp/state.json; off, what was kept is taken away
-    status.py refresh    the page's Apply: the same at once, then what the page shows
+    status.py refresh    the page's Apply: the same at once, then what the page shows but the lists
     status.py status     what the page shows: the kept answer, its age and its error; nothing is asked
-                         of the server
+                         of the server - the two grids' rows with it
+    status.py summary    the same without the lists, for the cards and their lines: up to 25,000
+                         rows never cross configd for a page that drops them
     status.py test       the page's Test: one short question of each list, nothing kept
     status.py remove     the removal's: the plugin's RADIUS clients taken out and what was kept
                          taken away, once no read is under way
@@ -678,8 +680,8 @@ def run(conf, command):
 
 def main(argv):
     command = argv[1] if len(argv) > 1 else ''
-    if command not in ('read', 'refresh', 'status', 'test', 'remove'):
-        print(json.dumps({'error': 'usage: status.py read|refresh|status|test|remove'}))
+    if command not in ('read', 'refresh', 'status', 'summary', 'test', 'remove'):
+        print(json.dumps({'error': 'usage: status.py read|refresh|status|summary|test|remove'}))
         return 0
     conf = settings.settings()
     if command == 'test':
@@ -701,6 +703,9 @@ def main(argv):
     answer = page(conf, load(STATE), load(RADIUS_STATE))
     if command == 'refresh' and not mine:
         answer['busy'] = True                       # a read under way: this Apply is the next minute's
+    if command != 'status':
+        answer.pop('points')                        # the grids ask for their rows with status
+        answer.pop('clients')
     print(json.dumps(answer))
     return 0
 

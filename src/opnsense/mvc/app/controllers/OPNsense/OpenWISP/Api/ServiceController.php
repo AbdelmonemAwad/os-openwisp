@@ -37,11 +37,12 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
-     * the cards and the lines under them
+     * the cards and the lines under them: status.py's summary, which leaves the rows out itself, so
+     * they do not cross configd to be dropped here
      */
     public function statusAction()
     {
-        return self::summary($this->answer('status'));
+        return self::summary($this->answer('summary'));
     }
 
     /**
