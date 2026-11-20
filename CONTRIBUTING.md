@@ -1,6 +1,6 @@
 # Working on this
 
-A plugin, planned: links OPNsense to an OpenWISP server, run by the user, that manages OpenWrt access points.
+A plugin, written, not released: the access points of an OpenWISP server the user runs, with their health and their Wi-Fi clients, read from its REST API and shown in OPNsense - and, where asked, made clients of os-freeradius. Its first part is the reading and its page; it has not been tried against a running server yet.
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, and works the same way.
 
