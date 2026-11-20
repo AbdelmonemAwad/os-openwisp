@@ -582,6 +582,13 @@ def status_tests(server, trusted, work):
     check('the page: RADIUS off - no access point carries a RADIUS state',
           {p['radius'] for p in status.page(conf_for(server.base()), kept, status.load(status.RADIUS_STATE))['points']}, {''})
 
+    # config.xml not read: read False, off by default - and nothing taken away for it
+    reset_calls()
+    unread = dict(settings.defaults())
+    for command in ('read', 'refresh'):
+        check('config.xml not read, %s: the kept answer and the RADIUS clients left as they are' % command,
+              (status.run(unread, command), os.path.exists(status.STATE), radius_calls()), (True, True, []))
+
     # off: the answer goes, the RADIUS clients come out while there are any
     reset_calls()
     off = conf_for(server.base(), enabled=False, radius=True)

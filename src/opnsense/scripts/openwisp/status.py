@@ -558,6 +558,10 @@ def run(conf, command):
         if not mine:
             return False
         kept = load(RADIUS_STATE)
+        if command != 'remove' and not conf['read']:
+            # config.xml not read this time (settings.py read it twice): nothing taken for off - not the
+            # kept answer, not a RADIUS client; the next minute reads it again
+            return True
         if command == 'remove' or not settings.usable(conf):
             forget(STATE)
             if command != 'read' or off_due(kept, now()):
