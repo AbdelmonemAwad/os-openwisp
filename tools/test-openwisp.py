@@ -251,16 +251,21 @@ def settings_tests(work):
 
 def client_tests(server, trusted, other):
     server.standard()
-    api = client.Client(server.base(), TOKEN, 2, bundle=trusted)
     server.asked.clear()
+    # a proxy in the environment that answers nothing, there when the client is made: not taken
     os.environ['https_proxy'] = 'http://127.0.0.1:9'
     os.environ['HTTPS_PROXY'] = 'http://127.0.0.1:9'
+    os.environ.pop('no_proxy', None)
+    os.environ.pop('NO_PROXY', None)
     try:
-        data = api.get('api/v1/users/organization/', {'page_size': 1})
+        api = client.Client(server.base(), TOKEN, 2, bundle=trusted)
+        got = raised(api.get, 'api/v1/users/organization/', {'page_size': 1})
     finally:
         os.environ.pop('https_proxy', None)
         os.environ.pop('HTTPS_PROXY', None)
-    check('a request: the answer, asked directly - no proxy taken from the environment', data['count'], 2)
+    check('a request: asked directly - no proxy taken from the environment', (got, len(server.asked)), (None, 1))
+    data = api.get('api/v1/users/organization/', {'page_size': 1})
+    check('a request: the answer', data['count'], 2)
     path, query, headers = server.asked[-1]
     check('a request: the token in its header, as Bearer; JSON asked for; the plugin named',
           (path, query, headers.get('Authorization'), headers.get('Accept'), headers.get('User-Agent')),
@@ -515,6 +520,13 @@ def status_tests(server, trusted, work):
           (kept['ok'], len(kept['points']), kept['error']['code'], kept['error']['status'], kept['at'] < kept['tried'] or
            kept['at'] == kept['tried']), (False, 4, 'token', 401, True))
     check('a failed read: no RADIUS step', radius_calls(), [])
+    rkept = status.load(status.RADIUS_STATE)
+    rkept['at'] -= 3700
+    status.keep(status.RADIUS_STATE, rkept)
+    status.run(conf, 'read')
+    check('an hour on, the server still not answering: no RADIUS step - a failed read changes none', radius_calls(), [])
+    rkept['at'] += 3700
+    status.keep(status.RADIUS_STATE, rkept)
     check('the system log told of the failure once', said, ['the OpenWISP server could not be read: token: Invalid token.'])
     status.run(conf, 'read')
     check('the same failure again within the hour: not said again', len(said), 1)

@@ -140,7 +140,7 @@ os-freeradius's own Client model.
 On 2026-11-20, from this branch, away from an appliance and from any OpenWISP server - the checks, run
 under Python 3.14, PHP 8.5 and node 24:
 
-- **the reader** - `tools/test-openwisp.py`, 108 checks, against an HTTPS server on the loopback whose
+- **the reader** - `tools/test-openwisp.py`, 110 checks, against an HTTPS server on the loopback whose
   certificate comes from an authority made by openssl for the run, answering with `tools/fixtures`
   (every address a documentation one): the settings and the address as the model takes it; each
   request - the token in its header alone, no proxy, a redirect not followed, the certificate checked
