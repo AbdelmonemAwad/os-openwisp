@@ -129,7 +129,7 @@ if ($mode === 'sync') {
     $result['points'] = $plan['points'];
     [, , $going, ] = Radius::match($model, $wanted, $listed);
     $brake = Radius::brake($going, $plan['points'], $before, Radius::count($model, $listed), time(), !empty($state['ok']),
-                           !empty($state['points_truncated']), $force);
+                           !empty($state['points_truncated']), $force, Radius::whose($model, $going, $state['points'], $field));
     $keep = $brake['keep'];
     foreach (['held', 'blocked', 'recheck'] as $key) {
         $result[$key] = $brake[$key];

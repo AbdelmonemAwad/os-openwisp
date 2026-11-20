@@ -275,17 +275,21 @@ class Radius
      * access point the answer no longer has at all - an account taken out of an organization's
      * managers, an organization deactivated, a server that answers with less - is kept until it has
      * been missing for HOLD seconds and the last read worked, and while the answer's access points were
-     * cut short; one whose access point is still there goes at once - it is no client any more
-     * (deactivated, no address, covered, ...), or has a client of another name, its successor. Then,
-     * when those going without a successor are more than half of the plugin's $total clients, none of
-     * them goes (blocked). Apply ($force) follows the answer as it is. $states are each access point's
+     * cut short; one whose access point is still there goes at once - it is no client any more (no
+     * address, this firewall's, shared, deactivated, covered by an entry of the owner's), or has a
+     * client of another name, its successor. Then, when those going without a successor are more than
+     * half of the plugin's $total clients, none of them goes (blocked) - but for those the owner's
+     * entry now covers and those OpenWISP deactivated, which go whatever: each is an act, of his or of
+     * the server's, not an answer that came short, and a covered one left would stop FreeRADIUS once
+     * his entry is on. Apply ($force) follows the answer as it is. $states are each access point's
      * state in the answer (wanted()'s points), $before radius.php's last answer (each access point's
      * client, the clients held and since when), $now the time, $ok whether the last read worked,
-     * $truncated whether its list of access points was cut. Returns ['keep' => [name, ...], 'held' =>
+     * $truncated whether its list of access points was cut, $known which access point of the answer
+     * a client is for where $before does not say (whose()). Returns ['keep' => [name, ...], 'held' =>
      * [name => ['point' => id, 'since' => t]], 'blocked' => n, 'recheck' => the time a held one's hour
      * ends, or null].
      */
-    public static function brake(array $going, array $states, array $before, $total, $now, $ok, $truncated, $force)
+    public static function brake(array $going, array $states, array $before, $total, $now, $ok, $truncated, $force, array $known = [])
     {
         $out = ['keep' => [], 'held' => [], 'blocked' => 0, 'recheck' => null];
         if ($force || empty($going)) {
@@ -302,8 +306,9 @@ class Radius
         foreach ($going as $name) {
             $id = (string)($held[$name]['point'] ?? '');
             $id = $id !== '' ? $id : (string)($whose[$name] ?? '');
+            $id = $id !== '' ? $id : (string)($known[$name] ?? '');
             if ($id !== '' && isset($states[$id])) {
-                if (($states[$id]['state'] ?? '') !== 'client') {
+                if (!in_array($states[$id]['state'] ?? '', ['client', 'covered', 'deactivated'], true)) {
                     $lost[] = $name;            /* no successor: its access point is left without one */
                 }
                 continue;
@@ -328,6 +333,34 @@ class Radius
         foreach (array_keys($out['held']) as $name) {
             if (!in_array($name, $out['keep'], true)) {
                 unset($out['held'][$name]);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Which access point of the answer each client going ($going, [uuid => name]) is for, where
+     * radius.php's last answer does not say (radius.json lost, say): the one whose name gives the
+     * client's name, or whose address ($field) is the client's. [client name => access point id].
+     */
+    public static function whose($model, array $going, array $points, $field)
+    {
+        $ips = [];
+        foreach ($model->clients->client->iterateItems() as $uuid => $node) {
+            $ips[(string)$uuid] = (string)$node->ip;
+        }
+        $out = [];
+        foreach ($going as $uuid => $name) {
+            foreach ($points as $point) {
+                $id = (string)($point['id'] ?? '');
+                if ($id === '') {
+                    continue;
+                }
+                $ip = self::address($point[$field] ?? '');
+                if (self::clientName($point['name'] ?? '', $id) === $name || ($ip !== null && $ip === ($ips[$uuid] ?? null))) {
+                    $out[$name] = $id;
+                    break;
+                }
             }
         }
         return $out;

@@ -280,8 +280,19 @@ namespace {
               'p3' => ['state' => 'client', 'by' => 'openwisp-c2'], 'p4' => ['state' => 'client', 'by' => 'openwisp-d2']];
     same(Radius::brake($going, $moved, $before, 4, $now, true, false, false)['keep'], [],
          'brake, every access point renamed and moved: each old client has a successor, so none is held back');
+    $acts = ['p1' => ['state' => 'covered', 'by' => 'hall'], 'p2' => ['state' => 'covered', 'by' => 'hall'],
+             'p3' => ['state' => 'deactivated', 'by' => ''], 'p4' => ['state' => 'deactivated', 'by' => '']];
+    same(Radius::brake($going, $acts, $before, 4, $now, true, false, false), ['keep' => [], 'held' => [], 'blocked' => 0, 'recheck' => null],
+         'brake, every access point covered by the owner\'s entry or deactivated in OpenWISP: all go - acts, not a short answer; '
+         . 'a covered one left would stop FreeRADIUS once his entry is on');
     same(Radius::brake(['u1' => 'openwisp-a'], [], ['points' => $before['points'], 'held' => ['openwisp-a' => ['point' => 'p1', 'since' => $now + 99]]],
                        1, $now, true, false, false)['held']['openwisp-a']['since'], $now, 'brake, a since in the future: now');
+    same(Radius::brake(['u4' => 'openwisp-d'], $there, [], 4, $now, true, false, false, ['openwisp-d' => 'p4'])['keep'], [],
+         'brake, the last answer lost: which access point a client is for taken from the answer (whose()), so it goes as it should');
+    $whose = new Model([U_MOVED => ['name' => 'openwisp-ap-hall', 'ip' => '192.0.2.99'], U_GONE => ['name' => 'openwisp-x', 'ip' => '192.0.2.21'],
+                        U_NAMED => ['name' => 'openwisp-y', 'ip' => '192.0.2.250']]);
+    same(Radius::whose($whose, [U_MOVED => 'openwisp-ap-hall', U_GONE => 'openwisp-x', U_NAMED => 'openwisp-y'], $points, 'last_ip'),
+         ['openwisp-ap-hall' => 'p1', 'openwisp-x' => 'p1'], 'whose: by the name an access point gives, or by its address; none for a stranger');
 
     /* --- radius.php, run with a stand-in of what it loads ------------------------------------------- */
 
@@ -478,6 +489,18 @@ namespace OPNsense\Freeradius {
     [$rc, $answer, $text, $w] = radius('off');
     same([names($w), $w['listed'], $answer['clients']], [['switches', 'openwisp-server'], '', 0],
          'radius.php off: the plugin\'s clients out, the owner\'s left - his openwisp-server too; the list emptied');
+
+    /* the owner adds his own entry, switched off, at the address of the plugin's only client: the plugin's goes */
+    world(['clients' => [U_MOVED => ['enabled' => '1', 'name' => 'openwisp-hall', 'secret' => 'shared-one-here', 'ip' => '192.0.2.21', 'require_ma' => '1'],
+                         U_OWNER => ['enabled' => '0', 'name' => 'hall', 'secret' => 'owners-own', 'ip' => '192.0.2.21', 'require_ma' => '1']],
+           'listed' => U_MOVED]);
+    @unlink($tmp . '/db/radius.json');
+    state(['points' => [['id' => 'p1', 'name' => 'hall', 'last_ip' => '192.0.2.21', 'health' => 'ok', 'config' => 'applied']]]);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['changes'], $answer['points']['p1'], $answer['blocked'], names($w), $w['saves']],
+         [['openwisp-hall: removed'], ['state' => 'covered', 'by' => 'hall'], 0, ['hall'], 1],
+         'radius.php: an entry of the owner\'s at the address of the plugin\'s only client - the plugin\'s goes at once, no brake, '
+         . 'so FreeRADIUS takes his when he switches it on');
 
     world(['running' => false]);
     @unlink($tmp . '/db/radius.json');
