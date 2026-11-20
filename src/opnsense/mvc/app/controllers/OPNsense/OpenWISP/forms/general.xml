@@ -13,7 +13,7 @@
         <id>openwisp.general.url</id>
         <label>Server</label>
         <type>text</type>
-        <help>OpenWISP server's address, https only, with the path where OpenWISP is served under one: https://openwisp.example.com. Its certificate is checked against the authorities of System: Trust - the one that signed it must be there, imported or made in OPNsense - and against the name in this address, so give the name the certificate carries. OpenWISP 24.11 or later: its lists of devices with their health and of Wi-Fi sessions came with it.</help>
+        <help>OpenWISP server's address, https only, with the path where OpenWISP is served under one: https://openwisp.example.com. Its certificate is checked against the authorities of System: Trust - the root authority of its chain must be there, imported or made in OPNsense, and the server is to send any intermediate one with its certificate - and against the name in this address, so give the name the certificate carries. OpenWISP 24.11 or later: its lists of devices with their health and of Wi-Fi sessions came with it.</help>
     </field>
     <field>
         <id>openwisp.general.token</id>

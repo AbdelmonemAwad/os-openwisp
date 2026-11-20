@@ -351,7 +351,7 @@ const failures = [
     [{code: 'forbidden', detail: '', status: 403}, 'Account may not see this - it is to manage the organizations, with permission to view them: HTTP 403'],
     [{code: 'missing', detail: 'Not found.', status: 404}, 'No OpenWISP API at this address - check its path: Not found.'],
     [{code: 'redirect', detail: 'https://login.example.com/', status: 302}, 'Server answered with a redirect, which is not followed - give the address it answers at: https://login.example.com/'],
-    [{code: 'certificate', detail: 'self-signed certificate', status: null}, 'Server\'s certificate is not trusted - System: Trust: Authorities is to hold the authority that signed it, and the address is to carry the name in it: self-signed certificate'],
+    [{code: 'certificate', detail: 'self-signed certificate', status: null}, 'Server\'s certificate is not trusted - System: Trust: Authorities is to hold the root authority of its chain, and the address is to carry the name in it: self-signed certificate'],
     [{code: 'timeout', detail: '', status: null}, 'Server did not answer in time.'],
     [{code: 'name', detail: 'Name does not resolve', status: null}, 'Server\'s name could not be resolved: Name does not resolve'],
     [{code: 'refused', detail: 'Connection refused', status: null}, 'Server refused the connection: Connection refused'],
@@ -379,10 +379,10 @@ check('failing with nothing read yet: no figures, no old-read line', [cards().sl
     [[['', '-', ' '], ['', '-', ' '], ['', '-', ' ']], null]);
 
 status(Object.assign({}, base, {state: 'late'}));
-check('late: the server amber', [cards()[0].cls, cards()[0].value, cards()[0].sub], ['warn', 'late', 'no read for three minutes']);
+check('late: the server amber', [cards()[0].cls, cards()[0].value, cards()[0].sub], ['warn', 'late', 'no read since ' + when]);
 status(Object.assign({}, base, {state: 'waiting', at: null}));
 check('waiting: grey, the first read within a minute', [cards()[0].cls, cards()[0].value, cards()[0].sub, cards()[1].value],
-    ['', 'waiting', 'the first read comes within a minute', '-']);
+    ['', 'waiting', 'first read within a minute', '-']);
 
 /* no monitoring module on the server */
 status(Object.assign({}, base, {monitoring: false, counts: {points: 2, clients: 0, with_clients: 0, ok: null, problem: null, critical: null,

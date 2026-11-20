@@ -71,9 +71,9 @@
         const states = {
             'off': ['', "{{ lang._('off') }}", "{{ lang._('nothing is read') }}"],
             'unset': ['warn', "{{ lang._('not set') }}", "{{ lang._('a server and a token are needed') }}"],
-            'waiting': ['', "{{ lang._('waiting') }}", "{{ lang._('the first read comes within a minute') }}"],
+            'waiting': ['', "{{ lang._('waiting') }}", "{{ lang._('first read within a minute') }}"],
             'connected': ['ok', "{{ lang._('connected') }}", ''],
-            'late': ['warn', "{{ lang._('late') }}", "{{ lang._('no read for three minutes') }}"],
+            'late': ['warn', "{{ lang._('late') }}", "{{ lang._('no read since %s') }}"],
             'failing': ['bad', "{{ lang._('not answering') }}", '']
         };
 
@@ -85,7 +85,7 @@
             'refused': "{{ lang._('Server refused the connection:') }}",
             'connect': "{{ lang._('Server could not be reached:') }}",
             'timeout': "{{ lang._('Server did not answer in time.') }}",
-            'certificate': "{{ lang._('Server\'s certificate is not trusted - System: Trust: Authorities is to hold the authority that signed it, and the address is to carry the name in it:') }}",
+            'certificate': "{{ lang._('Server\'s certificate is not trusted - System: Trust: Authorities is to hold the root authority of its chain, and the address is to carry the name in it:') }}",
             'tls': "{{ lang._('TLS connection failed:') }}",
             'bundle': "{{ lang._('System\'s certificate bundle could not be read:') }}",
             'token': "{{ lang._('Server refused the token:') }}",
@@ -227,6 +227,9 @@
                 sub = plain("{{ lang._('read at %s') }}").replace('%s', when(data.at));
             } else if (data.state === 'failing') {
                 sub = failure(data.error);
+            } else if (data.state === 'late') {
+                /* since when: the last read tried - cron's reads have stopped, or the lock is held */
+                sub = plain(state[2]).replace('%s', when(data.tried));
             }
             $cards.append(card(state[0], 'fa-server', "{{ lang._('Server') }}", state[1], sub));
 
