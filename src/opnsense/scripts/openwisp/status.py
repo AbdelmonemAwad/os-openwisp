@@ -16,7 +16,10 @@ from its REST API and kept for the page (the plan's reader).
                          taken away, once no read is under way
 
 One read at a time, and the RADIUS step after it, under /var/db/os-openwisp/read.lock: cron's read does
-not wait for it, Apply and the removal do.
+not wait for it, Apply and the removal do. An Apply that waited in vain leaves `apply` beside it, and
+the next minute's read does what it would have done; its answer says so (busy). The removal leaves
+`removing`, and no read starts after it: the package's files - cron's line among them - go only after
+its pre-deinstall has run.
 
 A read is three questions, each a list in pages of 100 (phase 0's Q1, settled point 2: OpenWISP 24.11
 or later): the organizations the account manages, for their names; the access points with their health
@@ -55,6 +58,8 @@ import settings                                     # noqa: E402
 STATE_DIR = '/var/db/os-openwisp'
 STATE = STATE_DIR + '/state.json'
 LOCK = STATE_DIR + '/read.lock'
+APPLY = STATE_DIR + '/apply'
+REMOVING = STATE_DIR + '/removing'
 RADIUS_STATE = STATE_DIR + '/radius.json'
 RADIUS = '/usr/local/opnsense/scripts/openwisp/radius.php'
 
@@ -295,6 +300,12 @@ def forget(path):
         return True
     except FileNotFoundError:
         return False
+
+
+def mark(path):
+    """An empty file whose being there says something (APPLY, REMOVING)."""
+    os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+    os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
 
 
 def tell(old, new):
@@ -556,17 +567,26 @@ def run(conf, command):
     for it: the next minute reads. Off - or on without an address and a token, which the page does not
     let be saved - the kept answer goes, its clients' addresses with it, and the plugin's RADIUS clients
     are taken out where it has any; so at the removal, whatever Settings says. On, a read; then
-    radius.php where it is due - at every Apply, which may have changed the secret. Returns whether it
-    had the lock."""
+    radius.php where it is due - at every Apply, which may have changed the secret. An Apply that waited
+    for the lock in vain leaves APPLY, and the next read is that Apply; after the removal's, REMOVING
+    stops every read. Returns whether it had the lock."""
     apply = command == 'refresh'
     with Lock({'read': 0, 'refresh': WAIT_APPLY}.get(command, WAIT_REMOVE)) as mine:
         if not mine:
+            if apply:
+                mark(APPLY)
             return False
+        if command == 'remove':
+            mark(REMOVING)
+        elif os.path.exists(REMOVING):
+            return True                             # being removed: nothing read, no client put back
         kept = load(RADIUS_STATE)
         if command != 'remove' and not conf['read']:
             # config.xml not read this time (settings.py read it twice): nothing taken for off - not the
             # kept answer, not a RADIUS client; the next minute reads it again
             return True
+        if forget(APPLY):
+            apply = True                            # an Apply that found a read under way, done now
         if command == 'remove' or not settings.usable(conf):
             forget(STATE)
             if command != 'read' or off_due(kept, now()):
@@ -601,10 +621,25 @@ def main(argv):
         if command == 'read':
             return 0
         if command == 'remove':
-            print(json.dumps({'removed': mine, 'radius': load(RADIUS_STATE)}))
+            print(json.dumps(removed(conf, mine, load(RADIUS_STATE))))
             return 0
-    print(json.dumps(page(conf, load(STATE), load(RADIUS_STATE))))
+    answer = page(conf, load(STATE), load(RADIUS_STATE))
+    if command == 'refresh' and not mine:
+        answer['busy'] = True                       # a read under way: this Apply is the next minute's
+    print(json.dumps(answer))
     return 0
+
+
+def removed(conf, mine, kept):
+    """The removal's answer: whether it had the lock, and whether clients of the plugin's may be left
+    in Services: FreeRADIUS - its putting out failed, or it never ran because a read held the lock and
+    there were clients, or RADIUS clients were on. The removal's scripts say so where they are."""
+    kept = kept or {}
+    if mine:
+        left = kept.get('mode') == 'off' and kept.get('status') == 'failed' and kept.get('clients', 1) != 0
+    else:
+        left = bool(conf['radius'] or kept.get('clients'))
+    return {'removed': mine, 'left': left, 'radius': kept or None}
 
 
 if __name__ == '__main__':

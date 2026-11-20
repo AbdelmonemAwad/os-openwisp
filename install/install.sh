@@ -43,8 +43,10 @@ chmod 644 /usr/local/etc/cron.d/openwisp /usr/local/opnsense/service/conf/action
 # not. place-menu.sh writes the menu file and says which it chose: "xgs" or "own".
 WHERE=$(/usr/local/opnsense/scripts/openwisp/place-menu.sh)
 
-# what the reader kept of the server - its clients' MAC addresses among it: root's alone
+# what the reader kept of the server - its clients' MAC addresses among it: root's alone; and no mark
+# of a removal that did not end, which would stop every read
 install -d -o root -g wheel -m 0750 /var/db/os-openwisp
+rm -f /var/db/os-openwisp/removing
 install -d -m 0755 /usr/local/share/os-openwisp
 
 # reload configd actions, menu and ACL caches

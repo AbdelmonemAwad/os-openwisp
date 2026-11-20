@@ -9,11 +9,14 @@
 # way is waited for. Kept: the settings in config.xml, as every OPNsense plugin keeps them.
 
 # the read each minute first, so none starts; then, once a read under way has ended, the plugin's
-# RADIUS clients taken out and what was read taken away, while the scripts that do it are there
+# RADIUS clients taken out and what was read taken away, while the scripts that do it are there - and
+# said when some may be left: status.py remove answers "left": true then
 rm -f /usr/local/etc/cron.d/openwisp
 configctl cron restart > /dev/null 2>&1 || true
 if [ -x /usr/local/opnsense/scripts/openwisp/status.py ]; then
-    /usr/local/opnsense/scripts/openwisp/status.py remove > /dev/null 2>&1 || true
+    if /usr/local/opnsense/scripts/openwisp/status.py remove 2> /dev/null | grep -q '"left": true'; then
+        echo "OpenWISP: its RADIUS clients may not all be taken out - in Services: FreeRADIUS: Clients, delete those named openwisp-"
+    fi
 fi
 
 # the actions, then everything else src/ lays down

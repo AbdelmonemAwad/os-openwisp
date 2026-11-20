@@ -196,7 +196,7 @@
             if (!data || !data.state || data.state === 'unreadable') {
                 $cards.append(card('bad', 'fa-server', "{{ lang._('Server') }}", "{{ lang._('Its status could not be read.') }}",
                     data && data.error ? failure(data.error) : ''));
-                $.each(['#ow-read', '#ow-stale', '#ow-orgs', '#ow-truncated', '#ow-radius', '#ow-noclients'], function (i, id) {
+                $.each(['#ow-busy', '#ow-read', '#ow-stale', '#ow-orgs', '#ow-truncated', '#ow-radius', '#ow-noclients'], function (i, id) {
                     line(id, '');
                 });
                 return;
@@ -225,6 +225,8 @@
             $cards.append(card('', 'fa-users', "{{ lang._('Clients now') }}", health ? count(c.clients) : '-',
                 health ? plain("{{ lang._('on %s access points') }}").replace('%s', count(c.with_clients)) : ''));
 
+            /* an Apply that found a read under way: what it saved is put in force by the next minute's read */
+            line('#ow-busy', data.busy ? plain("{{ lang._('A read was under way: what Apply saved takes effect with the next minute\'s read.') }}") : '');
             line('#ow-read', data.enabled && data.url ? plain("{{ lang._('Read from %s every minute.') }}").replace('%s', host(data.url)) : '');
             line('#ow-stale', data.state === 'failing' && has ?
                 plain("{{ lang._('Shown: the read of %s - the server has not answered since.') }}").replace('%s', when(data.at)) : '');
@@ -396,6 +398,7 @@
 <div class="text-muted clearfix ow-lines">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
     <div>{{ lang._('Read only: the server\'s REST API is asked, and nothing on the server is changed. Health and clients are as the server last learned them from its checks and from its agent on each access point.') }}</div>
+    <div id="ow-busy" class="text-warning" style="display: none;"></div>
     <div id="ow-read" style="display: none;"></div>
     <div id="ow-stale" class="text-warning" style="display: none;"></div>
     <div id="ow-orgs" class="text-warning" style="display: none;"></div>

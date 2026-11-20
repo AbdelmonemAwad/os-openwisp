@@ -119,9 +119,11 @@ class Box:
         if os.path.exists(self.calls):
             os.remove(self.calls)
 
-    def status_stand_in(self):
-        """The installed status.py made one that writes down how it was called, as the removal runs it."""
-        self.write(self.fake + STATUS, '#!/bin/sh\necho "status.py $*" >> %s\n' % self.calls, 0o755)
+    def status_stand_in(self, left=False):
+        """The installed status.py made one that writes down how it was called, as the removal runs it,
+        and answers as status.py remove does: whether clients of the plugin's may be left."""
+        self.write(self.fake + STATUS, '#!/bin/sh\necho "status.py $*" >> %s\necho \'{"removed": true, "left": %s, "radius": null}\'\n'
+                   % (self.calls, 'true' if left else 'false'), 0o755)
 
     def plugin_files(self):
         """Every file and directory under the root that the plugin has a hand in."""
@@ -196,8 +198,11 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in CACHES + COMPILED + [OTHER]:
         box.write(box.fake + path, 'cached')
     box.write(os.path.join(box.repo, '.source-commit'), COMMIT + ' 2026-11-20T00:00:00+00:00\n')
+    box.write(box.fake + STATE + '/removing', '')
     box.forget()
     rc, out = box.run('install/install.sh')
+    check('install.sh: the mark of a removal that did not end taken away, so cron reads again',
+          box.there([STATE + '/removing']), [])
     check('install.sh: done, where the page is, off', (rc, out.strip().splitlines()[-1:]),
           (0, ['OpenWISP installed: Services > OpenWISP (off until it is turned on in Settings, with a server and a token)']))
     laid = [f for f in box.plugin_files() if f.startswith(LOCAL) and not f.startswith(SHARE) and f != MENU
@@ -252,6 +257,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh: nothing of the plugin left - files, menu, state, compiled page', box.plugin_files(), [])
     check('uninstall.sh: another page as PHP compiled it left', box.there([OTHER]), [OTHER])
     check('uninstall.sh: said', (rc, out.strip().splitlines()[-1]), (0, 'OpenWISP removed; its settings stay in config.xml'))
+    check('uninstall.sh: nothing said of RADIUS clients when none is left', 'RADIUS clients' in out, False)
+    box.write(box.fake + STATUS, '')
+    box.status_stand_in(left=True)
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh, status.py remove answering that clients may be left: said, where to delete them', (rc, [
+        line for line in out.splitlines() if 'RADIUS clients' in line]), (0, [
+            'OpenWISP: its RADIUS clients may not all be taken out - in Services: FreeRADIUS: Clients, delete those named openwisp-']))
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     check('uninstall.sh again, nothing there: ends 0, no status.py to run', (rc, 'status.py remove' in box.called()), (0, False))
@@ -265,8 +277,10 @@ with tempfile.TemporaryDirectory() as tmp:
     box.write(box.fake + '/usr/local/etc/rc.d/configd', '#!/bin/sh\nservice configd "$@"\n', 0o755)
     for path in COMPILED:
         box.write(box.fake + path, 'cached')
+    box.write(box.fake + STATE + '/removing', '')
     box.forget()
     rc, out = box.run('pkg/post-install.sh')
+    check('post-install.sh: the mark of a removal that did not end taken away', box.there([STATE + '/removing']), [])
     check('post-install.sh: the menu placed, said', (rc, box.read(MENU) == menu_own, out.strip().splitlines()[-1]),
           (0, True, 'OpenWISP installed: the page is at Services > OpenWISP'))
     check('post-install.sh: configd, cron; the compiled page thrown away; the state directory',
@@ -276,7 +290,12 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('pkg/pre-deinstall.sh', env={'PKG_UPGRADE': 'true'})
     check('pre-deinstall.sh in an upgrade: nothing done', (rc, box.called()), (0, []))
     rc, out = box.run('pkg/pre-deinstall.sh', env={'PKG_UPGRADE': ''})
-    check('pre-deinstall.sh: status.py remove, while it is there', (rc, box.called()), (0, ['status.py remove']))
+    check('pre-deinstall.sh: status.py remove, while it is there; nothing more said', (rc, box.called(), out.strip()),
+          (0, ['status.py remove'], ''))
+    box.status_stand_in(left=True)
+    rc, out = box.run('pkg/pre-deinstall.sh', env={'PKG_UPGRADE': ''})
+    check('pre-deinstall.sh, clients that may be left: said', (rc, out.strip()), (0,
+          'OpenWISP: its RADIUS clients may not all be taken out - in Services: FreeRADIUS: Clients, delete those named openwisp-'))
     box.write(box.fake + STATE + '/state.json', '{}')
     box.forget()
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': 'true'})

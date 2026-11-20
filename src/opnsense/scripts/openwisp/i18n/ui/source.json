@@ -3,6 +3,7 @@
  "%s healthy",
  "%s unknown",
  "%s with a problem",
+ "A read was under way: what Apply saved takes effect with the next minute's read.",
  "A secret of 8 to 128 characters: letters, digits and signs, without a space, a double quote or a backslash.",
  "API token",
  "API token of an account on the server that manages the organizations to show, with permission to view them and nothing more: the plugin only reads. The server gives an account its token at /api/v1/users/token/. Kept in this firewall's configuration, never shown: left empty at a save, the one saved stays.",

@@ -335,6 +335,10 @@ check('connected: the server read, the RADIUS line; nothing else', [shown('ow-re
     'RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.',
     null]);
 check('the page did not open on Settings: it is on', bySelector['a[href="#settings"]'], undefined);
+check('no read under way: no busy line', shown('ow-busy'), null);
+status(Object.assign({}, base, {busy: true}));
+check('an Apply that found a read under way: said, amber', [shown('ow-busy'), element('ow-busy').classes.includes('text-warning') ||
+    /id="ow-busy" class="text-warning"/.test(volt)], ['A read was under way: what Apply saved takes effect with the next minute\'s read.', true]);
 
 status(Object.assign({}, base, {counts: Object.assign({}, base.counts, {critical: 0, unknown: 2})}));
 check('a problem and no critical: amber, the unknown ones said', [cards()[2].cls, cards()[2].value, cards()[2].sub],
@@ -501,7 +505,7 @@ check('Refresh: the status asked, the grids read again', [asked, element('grid-p
 /* the markup and the script in step: every element the script reaches is on the page - the Apply button
    and its spinner are base_form's, made from apply_btn_id and the form's id */
 const ids = Array.from(new Set((script.match(/\$\('#([\w-]+)'\)/g) || []).map(m => m.slice(4, -2))
-    .concat(['ow-read', 'ow-stale', 'ow-orgs', 'ow-truncated', 'ow-radius', 'ow-noclients', 'ow-test-result'])));
+    .concat(['ow-busy', 'ow-read', 'ow-stale', 'ow-orgs', 'ow-truncated', 'ow-radius', 'ow-noclients', 'ow-test-result'])));
 check('every element the script reaches is in the markup, or is base_form\'s Apply',
     ids.filter(id => volt.indexOf('id="' + id + '"') < 0), ['applyAct', 'frm_general_progress']);
 check('base_form given that Apply and that form', volt.indexOf("'id': 'frm_general', 'apply_btn_id': 'applyAct'") > 0, true);

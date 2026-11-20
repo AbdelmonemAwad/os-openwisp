@@ -13,6 +13,8 @@ if [ -f /usr/local/etc/rc.d/configd ]; then
 fi
 
 install -d -o root -g wheel -m 0750 /var/db/os-openwisp
+# no mark of a removal that did not end (status.py remove), which would stop every read
+rm -f /var/db/os-openwisp/removing
 
 if [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then
 	/usr/local/opnsense/mvc/script/run_migrations.php OPNsense/OpenWISP

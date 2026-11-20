@@ -24,7 +24,9 @@ after a failed read, and off only while the plugin has clients; one read at a ti
 command line.
 
     python3 tools/test-openwisp.py"""
+import contextlib
 import http.server
+import io
 import json
 import os
 import shutil
@@ -504,6 +506,8 @@ def status_tests(server, trusted, work):
     status.STATE_DIR = state_dir
     status.STATE = os.path.join(state_dir, 'state.json')
     status.LOCK = os.path.join(state_dir, 'read.lock')
+    status.APPLY = os.path.join(state_dir, 'apply')
+    status.REMOVING = os.path.join(state_dir, 'removing')
     status.RADIUS_STATE = os.path.join(state_dir, 'radius.json')
     calls = os.path.join(work, 'radius-calls')
     stand_in = os.path.join(work, 'radius.php')
@@ -670,17 +674,34 @@ def status_tests(server, trusted, work):
     try:
         check('cron\'s read while another holds the lock: nothing asked, nothing done', (status.run(conf, 'read'), server.asked,
                                                                                        radius_calls()), (False, [], []))
-        check('the waits: Apply 30 s, inside configd\'s 120 s with its read and RADIUS step; the removal 90 s',
-              (status.WAIT_APPLY + status.DEADLINE + status.RADIUS_WAIT < 120, status.WAIT_REMOVE >= status.DEADLINE + status.RADIUS_WAIT),
+        check('the waits: Apply 30 s, inside configd\'s 120 s with its read cut at BOUND and its RADIUS step; the removal 90 s',
+              (status.WAIT_APPLY + status.BOUND + status.RADIUS_WAIT < 120, status.WAIT_REMOVE >= status.BOUND + status.RADIUS_WAIT),
               (True, True))
         kept_wait = status.WAIT_APPLY
         status.WAIT_APPLY = 0.5
         began = time.monotonic()
         check('Apply waits for the lock, then gives up', (status.run(conf, 'refresh'), time.monotonic() - began >= 0.4),
               (False, True))
+        check('an Apply that waited in vain: left for the next minute\'s read', os.path.exists(status.APPLY), True)
+        out = io.StringIO()
+        kept_config = settings.CONFIG
+        settings.CONFIG = os.path.join(FIXTURES, 'config.xml')
+        try:
+            with contextlib.redirect_stdout(out):
+                status.main(['status.py', 'refresh'])
+        finally:
+            settings.CONFIG = kept_config
+        check('and its answer says a read was under way (busy)', json.loads(out.getvalue()).get('busy'), True)
         status.WAIT_APPLY = kept_wait
     finally:
         holder.close()
+    reset_calls()
+    status.run(conf, 'read')
+    check('the next minute\'s read is that Apply: radius.php sync whatever the fingerprint, the mark taken away',
+          (radius_calls(), os.path.exists(status.APPLY)), (['sync'], False))
+    reset_calls()
+    status.run(conf, 'read')
+    check('and the minute after it, cron\'s own again: nothing due', radius_calls(), [])
 
     # radius.php late: not killed - it may be saving the configuration - and said
     marker = os.path.join(work, 'radius-ended')
@@ -786,6 +807,22 @@ def status_tests(server, trusted, work):
     status.keep(status.STATE, {'server': server.base(), 'at': 1})
     check('remove: had the lock', status.run(conf, 'remove'), True)
     check('remove: radius.php off, the kept answer gone', (radius_calls(), os.path.exists(status.STATE)), (['off'], False))
+    check('remove: its mark left, so no read starts before the package\'s files go', os.path.exists(status.REMOVING), True)
+    reset_calls()
+    server.asked.clear()
+    check('a read after the removal\'s, cron\'s or Apply\'s: nothing asked, no client put back, nothing kept',
+          ([status.run(conf, c) for c in ('read', 'refresh')], server.asked, radius_calls(), os.path.exists(status.STATE)),
+          ([True, True], [], [], False))
+    check('the removal\'s answer: clients left when its putting out failed, or it never ran and RADIUS clients were on',
+          [status.removed(conf, True, {'mode': 'off', 'status': 'ok', 'clients': 0})['left'],
+           status.removed(conf, True, {'mode': 'off', 'status': 'absent', 'clients': 0})['left'],
+           status.removed(conf, True, {'mode': 'off', 'status': 'failed', 'clients': 3})['left'],
+           status.removed(conf, True, {'mode': 'off', 'status': 'failed', 'clients': 0})['left'],
+           status.removed(conf_for(server.base()), False, None)['left'],
+           status.removed(conf_for(server.base()), False, {'clients': 2})['left'],
+           status.removed(conf, False, None)['left']],
+          [False, False, True, False, False, True, True])
+    status.forget(status.REMOVING)
 
 
 if __name__ == '__main__':
