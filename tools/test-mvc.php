@@ -1,0 +1,194 @@
+<?php
+
+/*
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ *
+ * The page's API (Api/ServiceController and Api/SettingsController) and its index, run as OPNsense runs
+ * them, with stand-ins for what they reach of OPNsense's MVC: ApiControllerBase - the request and
+ * searchRecordsetBase(), which is OPNsense's to search, sort and page with - ApiMutableModelControllerBase,
+ * IndexController's forms and view, and configd (Backend).
+ *
+ * What is checked: the status passed on without the lists, which the grids have; each grid given its
+ * rows from the same answer, the fields a search looks in and the sort it opens with; an answer that
+ * cannot be read said; Apply and Test POST only, each its configd action and nothing else; Settings on
+ * the plugin's own model; the page's form and view; the configd actions the API asks for are the plugin's.
+ *
+ *   php tools/test-mvc.php
+ */
+
+namespace OPNsense\Base {
+    class Request
+    {
+        public $post = true;
+
+        public function isPost()
+        {
+            return $this->post;
+        }
+    }
+
+    class ApiControllerBase
+    {
+        public $request;
+
+        public function __construct()
+        {
+            $this->request = new Request();
+        }
+
+        protected function searchRecordsetBase($records, $fields = null, $defaultSort = null)
+        {
+            return ['rows' => $records, 'fields' => $fields, 'sort' => $defaultSort];
+        }
+    }
+
+    class ApiMutableModelControllerBase extends ApiControllerBase
+    {
+        public function names()
+        {
+            return [static::$internalModelName, static::$internalModelClass];
+        }
+    }
+
+    class IndexController
+    {
+        public $view;
+
+        public function __construct()
+        {
+            $this->view = new class {
+                public $picked;
+                public $generalForm;
+
+                public function pick($name)
+                {
+                    $this->picked = $name;
+                }
+            };
+        }
+
+        protected function getForm($name)
+        {
+            return 'form:' . $name;
+        }
+    }
+}
+
+namespace OPNsense\Core {
+    class Backend
+    {
+        public static $answers = [];
+        public static $asked = [];
+
+        public function configdRun($event, $detach = false)
+        {
+            self::$asked[] = $event;
+            return self::$answers[$event] ?? null;
+        }
+    }
+}
+
+namespace {
+    if (!function_exists('gettext')) {
+        function gettext($text)
+        {
+            return $text;
+        }
+    }
+
+    $root = dirname(__DIR__) . '/src/opnsense/mvc/app/controllers/OPNsense/OpenWISP';
+    require $root . '/Api/ServiceController.php';
+    require $root . '/Api/SettingsController.php';
+    require $root . '/IndexController.php';
+
+    use OPNsense\Core\Backend;
+
+    $failed = 0;
+    $checks = 0;
+
+    function check($ok, $what)
+    {
+        global $failed, $checks;
+        $checks++;
+        if (!$ok) {
+            $failed++;
+            echo "FAIL $what\n";
+        } else {
+            echo "ok   $what\n";
+        }
+    }
+
+    function fresh()
+    {
+        Backend::$asked = [];
+    }
+
+    $answer = ['state' => 'connected', 'counts' => ['points' => 2], 'points' => [['id' => 'a', 'name' => 'ap-hall'], ['id' => 'b', 'name' => 'ap-roof']],
+               'clients' => [['id' => 'c', 'point' => 'ap-hall']], 'radius' => ['enabled' => false]];
+    Backend::$answers['openwisp status'] = json_encode($answer);
+    $service = new OPNsense\OpenWISP\Api\ServiceController();
+
+    fresh();
+    $got = $service->statusAction();
+    check($got['state'] === 'connected' && !isset($got['points']) && !isset($got['clients']) && $got['counts'] === ['points' => 2] &&
+          Backend::$asked === ['openwisp status'], 'status: the status script\'s answer, without the lists');
+    fresh();
+    $got = $service->pointsAction();
+    check($got['rows'] === $answer['points'] && $got['sort'] === 'name' && Backend::$asked === ['openwisp status'],
+          'the Access points grid: its rows from the status, sorted by name');
+    check($got['fields'] === ['name', 'organization', 'health', 'config', 'last_ip', 'management_ip', 'model', 'os', 'mac', 'radius_by'],
+          'the Access points grid: what a search looks in');
+    $got = $service->clientsAction();
+    check($got['rows'] === $answer['clients'] && $got['sort'] === 'point' &&
+          $got['fields'] === ['mac', 'vendor', 'point', 'organization', 'ssid', 'interface'],
+          'the Clients grid: its rows, sorted by access point, what a search looks in');
+
+    Backend::$answers['openwisp status'] = 'Execute error';
+    $got = $service->statusAction();
+    check($got['state'] === 'unreadable' && $got['error']['code'] === 'unreadable' && $got['error']['detail'] === 'No answer could be read.',
+          'status: an answer that is no JSON said as such');
+    check($service->pointsAction()['rows'] === [] && $service->clientsAction()['rows'] === [], 'the grids: empty, not broken, on such an answer');
+    Backend::$answers['openwisp status'] = json_encode(['state' => 'off', 'points' => 'not a list']);
+    check($service->pointsAction()['rows'] === [], 'the grids: a list that is not one taken as empty');
+
+    $service->request->post = false;
+    fresh();
+    check($service->reconfigureAction() === ['status' => 'failed'] && $service->testAction() === ['status' => 'failed'] && Backend::$asked === [],
+          'Apply and Test: nothing for a GET');
+    $service->request->post = true;
+
+    Backend::$answers['openwisp refresh'] = json_encode($answer);
+    fresh();
+    $got = $service->reconfigureAction();
+    check(Backend::$asked === ['openwisp refresh'] && $got['status'] === 'ok' && $got['state'] === 'connected' && !isset($got['points']),
+          'Apply: the refresh action alone - a read, the RADIUS clients put in order - its answer without the lists');
+    Backend::$answers['openwisp test'] = json_encode(['ok' => true, 'points' => 4]);
+    fresh();
+    $got = $service->testAction();
+    check(Backend::$asked === ['openwisp test'] && $got['ok'] === true && $got['points'] === 4 && $got['status'] === 'ok',
+          'Test: the test action alone, its answer');
+    Backend::$answers['openwisp test'] = '';
+    $got = $service->testAction();
+    check($got['state'] === 'unreadable' && !isset($got['ok']), 'Test: no answer said as such');
+
+    $settings = new OPNsense\OpenWISP\Api\SettingsController();
+    check($settings->names() === ['openwisp', '\OPNsense\OpenWISP\OpenWISP'], 'Settings: the plugin\'s own model, openwisp');
+
+    $index = new OPNsense\OpenWISP\IndexController();
+    $index->indexAction();
+    check($index->view->picked === 'OPNsense/OpenWISP/index' && $index->view->generalForm === 'form:general',
+          'the page: its view and its Settings form');
+
+    /* every configd action the API asks for is the plugin's, and each script's own command */
+    $actions = file_get_contents(dirname(__DIR__) . '/src/opnsense/service/conf/actions.d/actions_openwisp.conf');
+    preg_match_all('/^\[(\w+)\]\ncommand:(\S+) (\w+)$/m', $actions, $found);
+    check($found[1] === ['status', 'refresh', 'test'] && $found[3] === ['status', 'refresh', 'test'] &&
+          array_unique($found[2]) === ['/usr/local/opnsense/scripts/openwisp/status.py'],
+          'configd: status, refresh and test, each status.py\'s command of the same name');
+    check(preg_match_all('/^errors:no$/m', $actions) === 3 && preg_match_all('/^type:script_output$/m', $actions) === 3 &&
+          preg_match_all('/^message:\S/m', $actions) === 3, 'configd: each errors:no, script_output and a message, as the standard asks');
+
+    echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
+    exit($failed ? 1 : 0);
+}
