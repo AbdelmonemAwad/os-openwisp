@@ -12,7 +12,9 @@ What is checked: the settings as config.xml holds them and the address as the mo
 proxy, a redirect not followed, the certificate checked against the bundle alone and its name against
 the address; every failure by its code - a name not found, a refused connection, a timeout, the
 deadline, a certificate not trusted or for another name, 401, 403, 404, another status, an answer that is
-no JSON or too large; the pages of a list asked by their number at the address in Settings, whatever its
+no JSON or too large; a server that sends its answer a byte at a time - its body cut at the deadline, its
+status line and headers by the wall clock (client.bounded()), a read and Test cut so at BOUND; the
+pages of a list asked by their number at the address in Settings, whatever its
 "next" link names; a read - the organizations' names, the access points with their health, the open
 sessions as clients, the controller's list where the server has no monitoring module, the organizations
 not readable - kept with no device's key in it; a failure keeping the last answer beside the error, and
@@ -26,6 +28,7 @@ import http.server
 import json
 import os
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -98,10 +101,13 @@ def server_certificate(work, ca, sans):
 
 class Server:
     """An HTTPS server on the loopback: routes[path] = (status, headers, body, delay) or a function of
-    (path, query) giving one; every request kept as (path, query, headers)."""
+    (path, query) giving one; trickles[path] = (gap, head): an answer sent a byte each `gap` seconds for
+    20 s - its body, or with head its status line and headers too - as a server that answers slowly
+    does; every request kept as (path, query, headers)."""
 
     def __init__(self, cert, key):
         self.routes = {}
+        self.trickles = {}
         self.asked = []
         outer = self
 
@@ -111,10 +117,27 @@ class Server:
             def log_message(self, *args):
                 pass
 
+            def trickle(self, gap, head):
+                start = b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n'
+                end = time.monotonic() + 20
+                try:
+                    if not head:
+                        self.wfile.write(start)
+                        start = b''
+                    for byte in start + b' ' * 100000:
+                        if time.monotonic() > end:
+                            break
+                        self.wfile.write(bytes([byte]))
+                        time.sleep(gap)
+                except OSError:
+                    pass
+
             def do_GET(self):
                 parts = urllib.parse.urlsplit(self.path)
                 query = dict(urllib.parse.parse_qsl(parts.query))
                 outer.asked.append((parts.path, query, dict(self.headers.items())))
+                if parts.path in outer.trickles:
+                    return self.trickle(*outer.trickles[parts.path])
                 route = outer.routes.get(parts.path, (404, {}, b'{"detail": "Not found."}', 0))
                 if callable(route):
                     route = route(parts.path, query)
@@ -319,6 +342,28 @@ def client_tests(server, trusted, other):
     server.asked.clear()
     check('past the deadline: nothing asked', (raised(late.get, 'api/v1/users/organization/'), len(server.asked)),
           (('deadline', None), 0))
+
+    # a server that answers a byte at a time, each byte within the timeout: the deadline holds all the same
+    server.trickles['/api/v1/trickle/'] = (0.25, False)
+    began = time.monotonic()
+    got = raised(client.Client(server.base(), TOKEN, 2, deadline=time.monotonic() + 2, bundle=trusted).get, 'api/v1/trickle/')
+    check('a body sent a byte at a time: cut at the deadline, not when the server stops', (got, time.monotonic() - began < 3),
+          (('deadline', None), True))
+    server.trickles['/api/v1/trickle-head/'] = (0.25, True)
+    handler = signal.getsignal(signal.SIGALRM)
+    began = time.monotonic()
+    try:
+        with client.bounded(2):
+            client.Client(server.base(), TOKEN, 2, bundle=trusted).get('api/v1/trickle-head/')
+        got = None
+    except client.ReadError as exc:
+        got = exc.code
+    check('a status line and headers sent a byte at a time: cut by the wall clock, bounded()', (got, time.monotonic() - began < 3),
+          ('deadline', True))
+    with client.bounded(5):
+        data = api.get('api/v1/users/organization/', {'page_size': 1})
+    check('bounded(): an answer in time given as it is; nothing left armed, the handler as before',
+          (data['count'], signal.getitimer(signal.ITIMER_REAL)[0], signal.getsignal(signal.SIGALRM) is handler), (2, 0.0, True))
 
     closed = socket.socket()
     closed.bind(('127.0.0.1', 0))
@@ -653,6 +698,22 @@ def status_tests(server, trusted, work):
                                                               os.path.exists(marker)), ('failed', True, False))
     time.sleep(2)
     check('radius.php late: not killed, it ended on its own', os.path.exists(marker), True)
+
+    # a server that sends its answer a byte at a time: a read and Test cut at BOUND, the last answer kept
+    server.standard()
+    kept_bound = status.BOUND
+    status.BOUND = 2
+    server.trickles['/api/v1/monitoring/device/'] = (0.25, True)
+    began = time.monotonic()
+    got = status.read(conf_for(server.base()))
+    check('a read from a server that answers a byte at a time: failed as deadline at BOUND, the last answer kept',
+          (got['error']['code'], time.monotonic() - began < 3, len(got['points'])), ('deadline', True, 4))
+    began = time.monotonic()
+    got = status.test(conf_for(server.base()))
+    check('Test against it: the same, within BOUND - never past configd\'s 120 s', (got['error']['code'], time.monotonic() - began < 3),
+          ('deadline', True))
+    del server.trickles['/api/v1/monitoring/device/']
+    status.BOUND = kept_bound
 
     # Test
     server.standard()

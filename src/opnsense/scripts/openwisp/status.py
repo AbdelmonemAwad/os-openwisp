@@ -61,7 +61,10 @@ RADIUS = '/usr/local/opnsense/scripts/openwisp/radius.php'
 # A read is given 40 s in all, inside cron's minute, and radius.php 40 s to answer. Apply waits at most
 # 30 s for a read under way, so a wait, its own read and its RADIUS step stay inside the 120 s configd
 # gives an action; the removal, which configd does not run, waits 90 s - a read and its RADIUS step.
+# The 40 s are the requests' deadline; BOUND is the wall clock's, a read and Test cut there wherever
+# they are (client.bounded()), so a server that sends its answer a byte at a time holds nothing longer.
 DEADLINE = 40
+BOUND = DEADLINE + 2
 RADIUS_WAIT = 40
 WAIT_APPLY = 30
 WAIT_REMOVE = 90
@@ -328,7 +331,8 @@ def read(conf, clock=time.monotonic, bundle=None):
         'truncated': (old or {}).get('truncated', False), 'ok': False,
     }
     try:
-        found = read_server(conf, clock=clock, bundle=bundle)
+        with client.bounded(BOUND):
+            found = read_server(conf, clock=clock, bundle=bundle)
     except client.ReadError as exc:
         new['error'] = dict(exc.as_dict(), at=started)
     else:
@@ -519,25 +523,26 @@ def test(conf, clock=time.monotonic, bundle=None):
         out['error'] = {'code': 'unset', 'detail': '', 'status': None}
         return out
     try:
-        api = client.Client(conf['url'], conf['token'], conf['timeout'], deadline=clock() + DEADLINE, bundle=bundle,
-                            clock=clock)
-        try:
-            out['organizations'] = _count(api, ORGANIZATIONS, {})
-        except client.ReadError as exc:
-            if exc.code not in ('forbidden', 'missing'):
-                raise
-            out['organizations_error'] = exc.as_dict()
-        try:
-            out['points'] = _count(api, MONITORING, {})
-            out['monitoring'] = True
-        except client.ReadError as exc:
-            if exc.code != 'missing':
-                raise
-            out['monitoring'] = False
-            out['points'] = _count(api, CONTROLLER, {})
-        if out['monitoring']:
-            out['clients'] = _count(api, SESSIONS, OPEN)
-        out['ok'] = True
+        with client.bounded(BOUND):
+            api = client.Client(conf['url'], conf['token'], conf['timeout'], deadline=clock() + DEADLINE, bundle=bundle,
+                                clock=clock)
+            try:
+                out['organizations'] = _count(api, ORGANIZATIONS, {})
+            except client.ReadError as exc:
+                if exc.code not in ('forbidden', 'missing'):
+                    raise
+                out['organizations_error'] = exc.as_dict()
+            try:
+                out['points'] = _count(api, MONITORING, {})
+                out['monitoring'] = True
+            except client.ReadError as exc:
+                if exc.code != 'missing':
+                    raise
+                out['monitoring'] = False
+                out['points'] = _count(api, CONTROLLER, {})
+            if out['monitoring']:
+                out['clients'] = _count(api, SESSIONS, OPEN)
+            out['ok'] = True
     except client.ReadError as exc:
         out['error'] = exc.as_dict()
     return out

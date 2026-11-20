@@ -16,14 +16,20 @@ their number at that address; the "next" link the server writes is only read as 
 a server behind a proxy can write it with another scheme or host.
 
 Every request is bounded: by the seconds in Settings for each step of the connection, by a deadline
-for the whole read, and by the size of what it answers. What goes wrong is a ReadError with a code the
-page says in its own language, and the server's own words after it.
+for the whole read, and by the size of what it answers. A socket's timeout bounds one wait for data,
+not a server that keeps sending a byte now and then, so the body is read a piece at a time, the
+socket's timeout cut to what is left of the deadline before each; and bounded() puts a wall-clock
+limit around a whole read, its connections, handshakes and headers included. What goes wrong is a
+ReadError with a code the page says in its own language, and the server's own words after it.
 """
 
+import contextlib
 import http.client
 import json
+import signal
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -52,6 +58,38 @@ class ReadError(Exception):
 
     def as_dict(self):
         return {'code': self.code, 'detail': self.detail, 'status': self.status}
+
+
+@contextlib.contextmanager
+def bounded(seconds):
+    """A wall-clock limit for what runs inside: past `seconds`, a ReadError 'deadline' is raised where
+    the read is - waiting to connect, in a handshake, in a header or a body however slowly the server
+    sends it - by SIGALRM, whose handler raises (PEP 475: a call a raising handler interrupts is not
+    resumed). The one wait it may not end is a name lookup inside the C library, which can resume
+    after a signal and ends by the resolver's own timeouts. Python runs signal handlers in the main
+    thread alone; elsewhere nothing is added here."""
+    if seconds is None or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    armed = [True]
+
+    def ring(signum, frame):
+        if armed[0]:
+            raise ReadError('deadline', 'past %d s in all' % seconds)
+
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        armed[0] = False
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def _socket_of(response):
+    """The socket an http.client answer is read from (its buffered reader's raw stream), or None."""
+    return getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
 
 
 def clean(value, size=200):
@@ -135,12 +173,25 @@ class Client:
 
     def _body(self, response, limit):
         """What the server answered, read in pieces: no more than `limit` bytes, and not past the
-        deadline however slowly it comes."""
+        deadline however slowly it comes - read1() waits for data once, not until a whole piece is
+        there, and the socket waits no longer than the deadline leaves."""
         parts = []
         size = 0
         while True:
-            self._left()
-            piece = response.read(CHUNK)
+            left = self._left()
+            # gone once the answer has come whole: http.client closes it then
+            sock = _socket_of(response)
+            if sock is not None:
+                try:
+                    sock.settimeout(min(self.timeout, left))
+                except OSError:
+                    pass
+            try:
+                piece = response.read1(CHUNK)
+            except (socket.timeout, TimeoutError):
+                if left < self.timeout:
+                    raise ReadError('deadline', '')          # the wait the deadline cut short
+                raise
             if not piece:
                 return b''.join(parts)
             size += len(piece)
