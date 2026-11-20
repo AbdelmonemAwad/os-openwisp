@@ -12,10 +12,12 @@
  * waiting, connected, late, failing with an answer kept and without one - each failure by its code in the
  * page's words, the server's own after them; the access points with the healthy ones, those with a problem
  * or critical, the clients now, and a server without a monitoring module; the lines under the cards - the
- * server read, the answer shown being an old one, the organizations' names not read, more than the page
- * keeps, RADIUS in each of its states; the page opening on Settings when off; the grids - their search
+ * server read, a read under way at Apply, the answer shown being an old one, the organizations' names not
+ * read, more than the page keeps, RADIUS in each of its states and every sentence of its line; this
+ * firewall's configuration not read; the page opening on Settings when off; the grids - their search
  * endpoints and every formatter, markup in a value written as text; Apply, saved first then put in force,
- * and the grids read again; Test, saved first, its answer said; Refresh.
+ * and the grids read again; Test, the connection alone saved first, its answer said, what it saves said
+ * under it; Refresh.
  *
  *   node tools/test-page.js
  */

@@ -20,9 +20,13 @@ access points with their health, the open sessions as clients, each once however
 its pages, the controller's list where the server has no monitoring module, the organizations not
 readable - kept with no device's key in it; a failure keeping the last answer beside the error, and
 another server's answer dropped; the system log told once, again after an hour, and at the end; the
-page's states; the RADIUS step - called when its answer would change, at each Apply, once an hour, never
-after a failed read, and off only while the plugin has clients; one read at a time; the Test button; the
-command line.
+page's states, config.xml not read among them; the RADIUS step - from the last answer that worked, at
+once when this side changes (os-freeradius's sections as settings.py reads them), ten minutes after the
+last at the soonest when the server's answer changes, when a held client's hour is up and a read
+worked, at each Apply with --force, once an hour whatever the read gave, and off only while the plugin
+has clients; radius.php late holding the plugin's lock; one read at a time, and an Apply that found
+one under way done by the next minute's read; the removal's mark and its answer; the Test button; the
+command line, summary without the grids' rows.
 
     python3 tools/test-openwisp.py"""
 import contextlib

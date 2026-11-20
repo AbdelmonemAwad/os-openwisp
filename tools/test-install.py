@@ -16,8 +16,9 @@ What is checked is what the scripts do: which files are laid down with which mod
 (XGS 68 or Services), that nothing is copied when a file has a syntax error, configd and cron told, the
 page as PHP compiled it thrown away and no other page's, the read each minute's line, the removal taking
 the read out of cron first and then the plugin's RADIUS clients out (status.py remove) before its
-scripts go, nothing of the plugin left by the removal and by the package's, and nothing done by the
-package's removal in an upgrade.
+scripts go, and saying where to delete them when status.py answers that some may be left, a removal's
+mark that did not end taken away by an install, nothing of the plugin left by the removal and by the
+package's, and nothing done by the package's removal in an upgrade.
 
     python3 tools/test-install.py"""
 import os

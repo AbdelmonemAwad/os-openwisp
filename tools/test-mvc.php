@@ -9,10 +9,12 @@
  * searchRecordsetBase(), which is OPNsense's to search, sort and page with - ApiMutableModelControllerBase,
  * IndexController's forms and view, and configd (Backend).
  *
- * What is checked: the status passed on without the lists, which the grids have; each grid given its
- * rows from the same answer, the fields a search looks in and the sort it opens with; an answer that
- * cannot be read said; Apply and Test POST only, each its configd action and nothing else; Settings on
- * the plugin's own model; the page's form and view; the configd actions the API asks for are the plugin's.
+ * What is checked: the status from the summary action, without the lists, which the grids have from
+ * status; each grid given its rows, the fields a search looks in and the sort it opens with; an answer
+ * that cannot be read said; Apply and Test POST only, each its configd action and nothing else; Settings
+ * on the plugin's own model, and Test's save of the connection alone - the configuration locked, the
+ * server, token and timeout set, checked, saved, a refusal answered; the page's form and view; the
+ * configd actions the API asks for are the plugin's.
  *
  *   php tools/test-mvc.php
  */
