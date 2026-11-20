@@ -28,6 +28,7 @@
     .ow-note { padding: 10px 15px; }
     .ow-test { padding: 0 15px 15px; }
     .ow-test span { margin-inline-start: 10px; }
+    .ow-test-note { margin-top: 6px; font-size: 12px; }
 </style>
 
 <script>
@@ -368,7 +369,8 @@
             }, false, done);
         });
 
-        /* Test: saved, then one short question of each list with what was saved; nothing kept */
+        /* Test: the server, the token and the timeout saved - Enable and RADIUS clients wait for Apply -
+           then one short question of each list with what was saved; nothing kept */
         function tested(data) {
             if (!data || data.ok !== true) {
                 return ['text-danger', failure(data && data.error ? data.error : {code: 'unreadable', detail: ''})];
@@ -396,7 +398,7 @@
                 $('#ow-test-progress').removeClass('fa fa-spinner fa-pulse');
                 $button.prop('disabled', false);
             };
-            saveFormToEndpoint('/api/openwisp/settings/set', 'frm_general', function () {
+            saveFormToEndpoint('/api/openwisp/settings/connection', 'frm_general', function () {
                 ajaxCall('/api/openwisp/service/test', {}, function (data) {
                     done();
                     const said = tested(data);
@@ -479,6 +481,7 @@
         <div class="ow-test">
             <button id="testAct" class="btn btn-default" type="button"><i id="ow-test-progress"></i> {{ lang._('Test connection') }}</button>
             <span id="ow-test-result" style="display: none;"></span>
+            <div class="text-muted ow-test-note">{{ lang._('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute. Enable and RADIUS clients are put in force by Apply.') }}</div>
         </div>
     </div>
 </div>

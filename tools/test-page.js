@@ -499,7 +499,11 @@ function test(answer) {
 check('Test, connected: the counts said, in green, the button usable again', test({status: 'ok', ok: true, monitoring: true, organizations: 2,
     points: 4, clients: 3, organizations_error: null, error: null}),
     ['Connected: 4 access points. Organizations: 2. Clients now: 3.', ['text-success'], false]);
-check('Test: saved first, then the test', asked.map(x => x[0] + ' ' + x[1]), ['SAVE /api/openwisp/settings/set', 'POST /api/openwisp/service/test']);
+check('Test: the connection alone saved first - not Enable or RADIUS clients - then the test', asked.map(x => x[0] + ' ' + x[1]),
+    ['SAVE /api/openwisp/settings/connection', 'POST /api/openwisp/service/test']);
+check('Test: what it saves and what waits for Apply said under it',
+    /class="text-muted ow-test-note">\{\{ lang\._\('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute\. Enable and RADIUS clients are put in force by Apply\.'\) \}\}</.test(volt),
+    true);
 check('Test, no monitoring module, organizations not readable: both said', test({status: 'ok', ok: true, monitoring: false, organizations: null,
     points: 2, clients: null, organizations_error: {code: 'forbidden', detail: '', status: 403}, error: null})[0],
     'Connected: 2 access points. Organization names could not be read, as the account may not see the organizations: Account may not see this - it is to manage the organizations, with permission to view them: HTTP 403 Server has no monitoring module: it reports no health and no clients.');

@@ -86,6 +86,7 @@
  "System's certificate bundle could not be read:",
  "TLS connection failed:",
  "Test connection",
+ "Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute. Enable and RADIUS clients are put in force by Apply.",
  "The server's last answer would take out %s of them, more than half: none is taken out until Apply.",
  "This firewall's configuration could not be read; try again.",
  "Timeout (seconds)",

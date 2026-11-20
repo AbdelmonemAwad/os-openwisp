@@ -21,10 +21,16 @@ namespace OPNsense\Base {
     class Request
     {
         public $post = true;
+        public $posted = [];
 
         public function isPost()
         {
             return $this->post;
+        }
+
+        public function getPost($name)
+        {
+            return $this->posted[$name] ?? null;
         }
     }
 
@@ -43,11 +49,38 @@ namespace OPNsense\Base {
         }
     }
 
+    /* OPNsense's mutable controller as far as the plugin's own action reaches it: the model's setNodes(),
+       validate() and save() written down in order, a validation failure when asked for */
     class ApiMutableModelControllerBase extends ApiControllerBase
     {
+        public static $done = [];
+        public static $refuse = false;
+
         public function names()
         {
             return [static::$internalModelName, static::$internalModelClass];
+        }
+
+        protected function getModel()
+        {
+            return new class {
+                public function setNodes($data)
+                {
+                    ApiMutableModelControllerBase::$done[] = ['setNodes', $data];
+                }
+            };
+        }
+
+        protected function validate()
+        {
+            self::$done[] = ['validate'];
+            return self::$refuse ? ['result' => 'failed', 'validations' => ['openwisp.general.url' => 'An https address']] : ['result' => ''];
+        }
+
+        protected function save($validateFullModel = false, $disable_validation = false)
+        {
+            self::$done[] = ['save'];
+            return ['result' => 'saved'];
         }
     }
 
@@ -76,6 +109,22 @@ namespace OPNsense\Base {
 }
 
 namespace OPNsense\Core {
+    class Config
+    {
+        private static $one = null;
+
+        public static function getInstance()
+        {
+            return self::$one ?: (self::$one = new Config());
+        }
+
+        public function lock()
+        {
+            \OPNsense\Base\ApiMutableModelControllerBase::$done[] = ['lock'];
+            return $this;
+        }
+    }
+
     class Backend
     {
         public static $answers = [];
@@ -174,6 +223,31 @@ namespace {
 
     $settings = new OPNsense\OpenWISP\Api\SettingsController();
     check($settings->names() === ['openwisp', '\OPNsense\OpenWISP\OpenWISP'], 'Settings: the plugin\'s own model, openwisp');
+
+    /* Test connection's save: the connection alone, as set() saves it */
+    $done = \OPNsense\Base\ApiMutableModelControllerBase::$done = [];
+    $settings->request->posted = ['openwisp' => ['general' => ['enabled' => '1', 'url' => 'https://openwisp.example.com', 'token' => '',
+                                                              'timeout' => '7', 'radius' => '1', 'radius_secret' => 'x', 'radius_address' => 'management_ip']]];
+    $got = $settings->connectionAction();
+    check($got === ['result' => 'saved'] && \OPNsense\Base\ApiMutableModelControllerBase::$done === [
+              ['lock'], ['setNodes', ['general' => ['url' => 'https://openwisp.example.com', 'token' => '', 'timeout' => '7']]], ['validate'], ['save']],
+          'Test\'s save: the configuration locked, the server, token and timeout alone set - Enable and RADIUS clients left for Apply - checked, saved');
+    \OPNsense\Base\ApiMutableModelControllerBase::$done = [];
+    \OPNsense\Base\ApiMutableModelControllerBase::$refuse = true;
+    $got = $settings->connectionAction();
+    check(($got['result'] ?? '') === 'failed' && isset($got['validations']['openwisp.general.url']) &&
+          !in_array(['save'], \OPNsense\Base\ApiMutableModelControllerBase::$done, true),
+          'Test\'s save, the model refusing: the refusal answered for the form, nothing saved');
+    \OPNsense\Base\ApiMutableModelControllerBase::$refuse = false;
+    \OPNsense\Base\ApiMutableModelControllerBase::$done = [];
+    $settings->request->posted = ['openwisp' => 'not a form'];
+    $got = $settings->connectionAction();
+    check(\OPNsense\Base\ApiMutableModelControllerBase::$done[1] === ['setNodes', ['general' => []]], 'Test\'s save: a post that is no form sets nothing');
+    $settings->request->post = false;
+    \OPNsense\Base\ApiMutableModelControllerBase::$done = [];
+    check($settings->connectionAction() === ['result' => 'failed'] && \OPNsense\Base\ApiMutableModelControllerBase::$done === [],
+          'Test\'s save: nothing for a GET');
+    $settings->request->post = true;
 
     $index = new OPNsense\OpenWISP\IndexController();
     $index->indexAction();
