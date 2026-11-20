@@ -351,6 +351,11 @@ def client_tests(server, trusted, other):
         got = exc.code
     check('no bundle: said, nothing asked', got, 'bundle')
     check('the bundle by default: the system\'s, which System: Trust writes', client.BUNDLE, '/usr/local/etc/ssl/cert.pem')
+    context = client.trust(trusted)
+    default = ssl.create_default_context(cafile=trusted)
+    check('the TLS context: Python\'s own default for a client, as requests makes it - the certificate and its name required',
+          (context.verify_flags == default.verify_flags, context.minimum_version == default.minimum_version,
+           context.check_hostname, context.verify_mode == ssl.CERT_REQUIRED), (True, True, True, True))
 
     # pages: 150 items as 100 and 50, the next link naming another host and scheme
     items = [{'id': 'd%03d' % i, 'name': 'ap-%03d' % i} for i in range(150)]

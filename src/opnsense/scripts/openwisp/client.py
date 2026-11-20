@@ -64,6 +64,18 @@ def clean(value, size=200):
     return text[:size]
 
 
+def trust(bundle):
+    """The TLS context: Python's own default for a client - the one urllib3 makes for requests on the same
+    Python, the library phase 0 planned on - with `bundle` the only authorities it trusts: the
+    certificate required and checked against them, its name against the address. From Python 3.13 that
+    holds OpenSSL's strict checks (urllib3 2.6 sets the same flags): a certificate RFC 5280 refuses - one
+    without an authority key identifier, say - is refused here as requests refuses it."""
+    context = ssl.create_default_context(cafile=bundle)
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """A redirect is refused: urllib then gives the 3xx as an HTTPError, which says where it pointed."""
 
@@ -101,7 +113,7 @@ class Client:
         self.clock = clock
         self.deadline = deadline if deadline is not None else clock() + 3600
         try:
-            context = ssl.create_default_context(cafile=bundle or BUNDLE)
+            context = trust(bundle or BUNDLE)
         except (OSError, ssl.SSLError) as exc:
             raise ReadError('bundle', str(exc))
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(),

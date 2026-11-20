@@ -69,8 +69,10 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
   `/usr/local/etc/ssl/cert.pem`, the bundle OPNsense writes every authority of **System: Trust:
   Authorities** into, and its name against the address in Settings. No switch turns that off: the
   authority that signed the server's certificate goes into System: Trust: Authorities, and the address
-  carries the name in the certificate. docker-openwisp makes a self-signed certificate unless told
-  otherwise.
+  carries the name in the certificate. The check is Python's own default for a client, the one requests
+  makes on the same Python: from Python 3.13 it holds OpenSSL's strict checks, so a certificate without
+  an authority key identifier is refused, as requests refuses it. docker-openwisp makes a self-signed
+  certificate unless told otherwise.
 - **nothing taken from the environment** - no proxy, and no redirect followed: the token goes to the
   address in Settings and nowhere else.
 - **the account** - its API token, sent as `Authorization: Bearer`: an account that manages the
@@ -140,7 +142,7 @@ os-freeradius's own Client model.
 On 2026-11-20, from this branch, away from an appliance and from any OpenWISP server - the checks, run
 under Python 3.14, PHP 8.5 and node 24:
 
-- **the reader** - `tools/test-openwisp.py`, 113 checks, against an HTTPS server on the loopback whose
+- **the reader** - `tools/test-openwisp.py`, 114 checks, against an HTTPS server on the loopback whose
   certificate comes from an authority made by openssl for the run, answering with `tools/fixtures`
   (every address a documentation one): the settings and the address as the model takes it; each
   request - the token in its header alone, no proxy, a redirect not followed, the certificate checked
