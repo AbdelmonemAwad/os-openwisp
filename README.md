@@ -39,7 +39,7 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
   without health or clients. Each page is asked by its number at the address in Settings; the "next"
   link the server writes is only read as "there is more";
 - **what is kept** - the access points and clients of the last read, its time, and the error of the
-  last try where it failed, in `/var/db/os-openwisp/state.json`, root's alone (0640). The page reads
+  last try where it failed, in `/var/db/os-openwisp/state.json`, root's alone (0600). The page reads
   that and never waits on the server. Both device lists carry each device's own key, the secret it
   fetches its configuration with: no record copies it, nor any field not named on the page;
 - **the page** - four cards: Server (connected, with the time of the read, or why not), Access points
@@ -52,12 +52,20 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
   says why in words: a name not found, a connection refused or not made, no answer in time, a
   certificate not trusted, the token refused (401), no permission (403), no API at the address (404), a
   redirect, another status, an answer that is no JSON or too large. The system log is told once, again
-  after an hour, and when the server answers again. Each step of a request is given the seconds in
-  Settings (5 by default, 2 to 30), and a read 40 seconds in all; a read keeps 5,000 access points and
-  20,000 clients at most, 50 pages a list, and no answer over 8 MiB;
-- **one read at a time** - cron's read does not wait for one under way; Apply and the removal do;
-- **Test connection** - saves Settings, then asks each list for one item with them, and says what came
-  back: the counts, or the error. Nothing is kept.
+  after an hour, and when the server answers again. Each wait of a request is given the seconds in
+  Settings (5 by default, 2 to 30), and a read 40 seconds in all however slowly the server sends - the
+  body is read a wait at a time, and a wall clock of 42 seconds cuts the whole read, its connections,
+  handshakes and headers included; a name lookup is bounded by the system resolver's own timeouts.
+  A read keeps 5,000 access points and 20,000 clients at most - a longer list is kept cut there and
+  said, not failed; whether the 250 pages that takes fit in 40 seconds is not measured yet - and no
+  answer over 8 MiB. A session that opens between two pages of the list is kept once;
+- **one read at a time** - cron's read does not wait for one under way. Apply waits 30 seconds for it;
+  should it still be under way, the next minute's read does what Apply would have done, and the page
+  says so. The removal waits 90 seconds;
+- **Test connection** - saves the server, the token and the timeout alone, then asks each list for one
+  item with them, and says what came back: the counts, or the error. Nothing is kept. Enable and RADIUS
+  clients are put in force by Apply; while OpenWISP is on, a server saved by Test is read from the next
+  minute.
 
 ## The server and its account
 
@@ -67,20 +75,26 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
   versions.
 - **https only, trusted as OPNsense trusts** - the certificate is checked against
   `/usr/local/etc/ssl/cert.pem`, the bundle OPNsense writes every authority of **System: Trust:
-  Authorities** into, and its name against the address in Settings. No switch turns that off: the
-  authority that signed the server's certificate goes into System: Trust: Authorities, and the address
-  carries the name in the certificate. The check is Python's own default for a client, the one requests
-  makes on the same Python: from Python 3.13 it holds OpenSSL's strict checks, so a certificate without
-  an authority key identifier is refused, as requests refuses it. docker-openwisp makes a self-signed
-  certificate unless told otherwise.
+  Authorities** into, and its name against the address in Settings. No switch turns that off: the root
+  authority of the server's chain goes into System: Trust: Authorities - its bundle holds intermediate
+  ones only where System: Trust is set to store them, so the server sends its intermediate with its
+  certificate - and the address carries the name in the certificate. The check is Python's own default
+  for a client, the one requests makes on the same Python: from Python 3.13 it holds OpenSSL's strict
+  checks, so a certificate without
+  an authority key identifier is refused, as requests refuses it - OpenSSL's strict checks concern a
+  chain an authority signed, not a self-signed certificate trusted as it is (from OpenSSL's behaviour
+  as known; both are lab points). docker-openwisp makes a self-signed certificate unless told otherwise.
 - **nothing taken from the environment** - no proxy, and no redirect followed: the token goes to the
-  address in Settings and nowhere else.
+  address in Settings and nowhere else. A firewall that reaches the server only through a proxy cannot
+  use it.
 - **the account** - its API token, sent as `Authorization: Bearer`: an account that manages the
   organizations to show, in a group with permission to view and nothing more, since the plugin only
   reads. The server gives an account its token at `/api/v1/users/token/`. The token is kept in
   config.xml as an UpdateOnlyTextField: never shown, and a save with the field empty keeps it; like
-  every secret OPNsense keeps, it travels in configuration backups. Without permission to view the
-  organizations, the access points come without their organization's name, and the page says so.
+  every secret OPNsense keeps, it travels in configuration backups. The field cannot be emptied from
+  the page, as no UpdateOnlyTextField of OPNsense can: a token no longer wanted is revoked on the
+  server. Without permission to view the organizations, the access points come without their
+  organization's name, and the page says so.
 
 ## RADIUS clients
 
@@ -89,9 +103,16 @@ Optional, off by default (Settings, **RADIUS clients**): each access point of th
 the server sets up for WPA-Enterprise can authenticate against this firewall. Written through
 os-freeradius's own Client model.
 
-- **which clients are the plugin's** - those named `openwisp-` and the access point's name, letters,
-  digits, dots, dashes and underscores. The plugin adds, changes and removes those alone; a client of
-  the plugin's switched off or given Message-Authenticator by hand stays so.
+- **which clients are the plugin's** - those it made: their uuids are kept in its own settings, in
+  config.xml and its backups, and their names are `openwisp-` and the access point's name, letters,
+  digits, dots, dashes and underscores. The plugin adds, changes and removes those alone. A client of
+  yours is never touched, whatever its name: one named `openwisp-...` is left as it is, named on the
+  page, and the plugin gives its own another name. A client of the plugin's switched off, or its
+  Message-Authenticator changed, by hand stays so.
+- **Message-Authenticator** - new clients ask for it: every EAP request carries one (RFC 3579), so
+  WPA-Enterprise is not affected, and asking for it closes the attack named BlastRADIUS
+  (CVE-2024-3596). Not measured yet with an access point; an access point that sends RADIUS without
+  EAP needs it switched off on its client in Services: FreeRADIUS.
 - **which address** - the access point's last address, where the server last saw it, or its management
   address, the one the server reaches it by (Settings, **Client address**). FreeRADIUS knows a client by
   the address its requests come from: the right one is the address the access points send from to this
@@ -101,10 +122,31 @@ os-freeradius's own Client model.
   and the owner's secret stands); an address of this firewall - what the server sees where the access
   points reach it through this firewall's NAT; a second access point with an address another's client
   has; an access point deactivated in OpenWISP, or without an address.
-- **when** - after a read whose answer changes them, at each Apply, and once an hour; a failed read
-  changes none. Each change is one configuration save, after which FreeRADIUS is stopped, its
-  configuration written again and started where it is on, as os-freeradius's own Apply does it.
-- **taken out** - with RADIUS clients off, with the plugin off, and by the removal.
+- **when** - from the last answer that worked: when the server's answer changes them, ten minutes
+  after the last putting in order at the soonest, so an address that keeps changing costs a save and a
+  restart in ten minutes at most; within a minute when this side changes - an entry of yours in
+  Services: FreeRADIUS, FreeRADIUS switched on or off, os-freeradius installed - even while the server
+  does not answer; at each Apply; and once an hour. Each change is one configuration save - a backup,
+  which at the limit of backups takes the oldest - after which FreeRADIUS is stopped, its
+  configuration written again and started where it is on, as os-freeradius's own Apply does it; the
+  page says when FreeRADIUS is not running after it. The configuration is locked while the plugin
+  changes it, as OPNsense's own pages lock it.
+- **not followed blindly** - a client whose access point the server's answer no longer has (an account
+  taken out of an organization's managers, an organization deactivated) is kept until it has been
+  missing for an hour of reads that work, and while the answer's list of access points is cut short;
+  when more than half of the plugin's clients would go, none does. The page says how many are kept and
+  why; **Apply** follows the answer as it is. An access point still in the answer but deactivated in
+  OpenWISP, or one whose address an entry of yours now covers, loses its client at once, whatever the
+  count.
+- **an entry of your own for an access point** - FreeRADIUS refuses two clients with one address, and
+  does not start with them. Add yours switched off and save it; within a minute the plugin takes its
+  own out (the RADIUS column says "covered by your client"); then switch yours on and press Apply in
+  Services: FreeRADIUS.
+- **the secret** - 8 to 128 characters, without a space, a double quote, a dollar sign or a backslash:
+  os-freeradius writes it into clients.conf between double quotes as it is, and FreeRADIUS reads `${`
+  there as a reference.
+- **taken out** - with RADIUS clients off, with the plugin off, and by the removal, which says so when
+  some may be left (it could not have the lock, or os-freeradius refused the change).
 - Without os-freeradius the page says so. The other way round - OPNsense's own logins checked against
   the server's RADIUS - is System: Access: Servers, which needs nothing of this plugin.
 
@@ -131,8 +173,12 @@ os-freeradius's own Client model.
 - **a self-signed certificate imported** into System: Trust: Authorities, docker-openwisp's default -
   not measured yet.
 - **RADIUS clients on a firewall** - not tried with os-freeradius yet: the tests run radius.php with
-  stand-ins of its model and of OPNsense.
-- **hundreds of access points** - not tried.
+  stand-ins of its model and of OPNsense; how soon FreeRADIUS answers after its restart, and whether an
+  access point's requests carry Message-Authenticator, are not measured yet.
+- **hundreds of access points** - not tried; whether a read of thousands fits in its 40 seconds is not
+  measured yet.
+- **high availability** - not tried: the plugin offers System: High Availability no section to
+  synchronise, so a second firewall keeps its own settings, and both would write their own clients.
 - **the firewall's networks and VLANs offered to the access points** - said here when the repository
   opened; not in the plan, and it would write to the server with an account allowed to change it.
 - **the page in a browser** - not opened yet, in either theme or language.
@@ -142,35 +188,52 @@ os-freeradius's own Client model.
 On 2026-11-20, from this branch, away from an appliance and from any OpenWISP server - the checks, run
 under Python 3.14, PHP 8.5 and node 24:
 
-- **the reader** - `tools/test-openwisp.py`, 116 checks, against an HTTPS server on the loopback whose
+- **the reader** - `tools/test-openwisp.py`, 146 checks, against an HTTPS server on the loopback whose
   certificate comes from an authority made by openssl for the run, answering with `tools/fixtures`
-  (every address a documentation one): the settings and the address as the model takes it; each
-  request - the token in its header alone, no proxy, a redirect not followed, the certificate checked
-  against the bundle alone and its name against the address; every failure by its code; the pages of
-  a list asked by their number whatever "next" names, too many pages, an empty page; a read - names of
-  the organizations, health, clients counted on each access point, the controller's list without
-  monitoring, the organizations not readable - kept 0640 with no device's key in it; a failure keeping
-  the last answer beside the error; another server's answer dropped; the system log told once, again
-  after an hour, at the end; the page's states; the RADIUS step's timing, and radius.php failing; one
-  read at a time; Test; the command line;
-- **the RADIUS clients** - `tools/test-radius.php`, 35 checks: the plugin's clients by name, names made
+  (every address a documentation one): the settings and the address as the model takes it, and
+  os-freeradius's sections as config.xml holds them; each request - the token in its header alone, no
+  proxy, a redirect not followed, the certificate checked against the bundle alone and its name against
+  the address; every failure by its code; a server that sends its answer a byte at a time, its body and
+  its headers, cut at the deadline and by the wall clock; the pages of a list asked by their number
+  whatever "next" names, a list longer than its bound kept cut and said, an empty page; a read - names
+  of the organizations, health, clients counted on each access point and each kept once however the
+  list moved between its pages, the controller's list without monitoring, the organizations not
+  readable - kept 0600 with no device's key in it; a failure keeping the last answer beside the error;
+  another server's answer dropped; the system log told once, again after an hour, at the end; the
+  page's states, config.xml not read among them; when the RADIUS clients are put in order - this
+  side's changes at once, the server's ten minutes after the last at the soonest, a held client's
+  hour, the hour from the last answer whatever the read gave - radius.php late holding the lock, and
+  radius.php failing; one read at a time, an Apply that found one under way done by the next read; the
+  removal's mark and answer; Test; the command line;
+- **the RADIUS clients** - `tools/test-radius.php`, 69 checks: the plugin's clients by the uuids it
+  kept and their name, the owner's `openwisp-` entries left and their names never taken, names made
   from an access point's, the addresses a NAS sends from, an entry of the owner's covering an address
   (IPv4 and IPv6), this firewall's addresses, each access point's state in name order, the model put in
-  order with the owner's entries untouched; and radius.php with a stand-in of OPNsense: os-freeradius
-  absent, a first putting in order, nothing saved when nothing changes, FreeRADIUS put in step as its
-  own Apply does, off, no secret, no read yet, a refusal of the model, the secret in no answer;
-- **the model** - `tools/test-model.php`, 18 checks: a server and a token while on, a secret while
-  RADIUS clients is on, the masks against the reader's own table, the XML in step with the reader;
-- **the page's API** - `tools/test-mvc.php`, 15 checks; **the page's script** - `tools/test-page.js`,
-  51 checks under node with a stand-in jQuery: the cards in each state, every failure in words, the
-  lines, the grids' formatters, markup in a value written as text, Apply, Test, Refresh;
-- **the installation** - `tools/test-install.py`, 30 checks in a temporary root: every file laid down
+  order with the owner's entries untouched and new clients asking for Message-Authenticator; the
+  brake - a missing access point's client kept an hour, longer while the list is cut short, none
+  going when more than half would, a successor not counted, the owner's acts not counted, Apply
+  forcing; and radius.php with a stand-in of OPNsense: os-freeradius absent, the configuration locked
+  before it is read, a first putting in order and its list, nothing saved when nothing changes,
+  FreeRADIUS put in step as its own Apply does and asked whether it runs, an empty answer, one access
+  point missing then gone, one deactivated, the owner's entry added at an access point's address,
+  off, no secret, no read yet, a refusal of the model or of the plugin's own settings, the secret in
+  no answer;
+- **the model** - `tools/test-model.php`, 20 checks: a server and a token while on, a secret while
+  RADIUS clients is on, the masks against the reader's own table - the secret without a dollar sign -
+  the list of the plugin's clients never on the form, the XML in step with the reader;
+- **the page's API** - `tools/test-mvc.php`, 19 checks, Test's save of the connection alone among
+  them; **the page's script** - `tools/test-page.js`, 58 checks under node with a stand-in jQuery: the
+  cards in each state, every failure in words, the lines - a read under way at Apply, the RADIUS
+  line's every sentence - the grids' formatters, markup in a value written as text, Apply, Test,
+  Refresh;
+- **the installation** - `tools/test-install.py`, 35 checks in a temporary root: every file laid down
   with its mode and taken away, the menu at XGS 68 or under Services, nothing copied with a syntax
-  error, the removal taking the read out of cron and the RADIUS clients out before its scripts go,
-  nothing done by the old package in an upgrade;
+  error, the removal taking the read out of cron and the RADIUS clients out before its scripts go and
+  saying when some may be left, a stale removal's mark taken away, nothing done by the old package in
+  an upgrade;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 118 strings the GUI shows is in
-  `source.json`; 36 have their Arabic in opnsense-arabic already, the other 82 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 125 strings the GUI shows is in
+  `source.json`; 36 have their Arabic in opnsense-arabic already, the other 89 wait for it there;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
