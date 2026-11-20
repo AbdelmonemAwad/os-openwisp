@@ -4,7 +4,10 @@
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 #
 """OpenWISP's settings, read straight out of config.xml by element name: the plugin's own
-(models/OPNsense/OpenWISP/OpenWISP.xml - the names here are not free).
+(models/OPNsense/OpenWISP/OpenWISP.xml - the names here are not free); and, for the RADIUS clients,
+what os-freeradius's own sections hold (OPNsense/freeradius/general and client, its General and
+Client models): FreeRADIUS on or off, and the owner's entries - every client the plugin did not make
+(radius_clients, its list) or that is no longer named as it names its own.
 
 Nothing here writes. config.xml is read as OPNsense's own reader reads it (Config::loadFromStream):
 under a shared lock, and once more after waiting for the writer when what was read does not parse. A
@@ -19,6 +22,7 @@ It leaves this module only for the request that carries it, and never into what 
 
 import ipaddress
 import json
+import os
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -39,6 +43,12 @@ TIMEOUT_MAX = 30
 # Which address of an access point is its RADIUS client's (OpenWISP.xml radius_address): the one the
 # server last saw it at, or the one the server reaches it by.
 ADDRESSES = ('last_ip', 'management_ip')
+
+# os-freeradius's Client model, there while it is installed; how the plugin names its clients
+# (library OPNsense\OpenWISP\Radius PREFIX); a uuid as OPNsense writes them.
+FREERADIUS_MODEL = '/usr/local/opnsense/mvc/app/models/OPNsense/Freeradius/Client.xml'
+PREFIX = 'openwisp-'
+UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 
 def read_root(path):
@@ -114,13 +124,38 @@ def defaults():
     return {
         'read': False, 'enabled': False, 'url': None, 'url_text': '', 'token': '', 'timeout': TIMEOUT,
         'radius': False, 'radius_address': ADDRESSES[0], 'radius_secret_set': False,
+        'freeradius': {'installed': False, 'on': False, 'others': []},
     }
 
 
-def settings(path=None):
+def listed(text):
+    """The uuids of radius_clients, the clients the plugin made (Radius::listed() reads it the same)."""
+    out = []
+    for uuid in (text or '').split(','):
+        uuid = uuid.strip().lower()
+        if UUID.match(uuid) and uuid not in out:
+            out.append(uuid)
+    return out
+
+
+def freeradius(root, mine, model=None):
+    """os-freeradius as config.xml holds it, for what the plugin's clients follow from on this side:
+    {'installed': its model is there, 'on': FreeRADIUS on, 'others': [[name, address, on], ...]} - the
+    owner's entries, in the order config.xml has them; `mine` the uuids of the plugin's."""
+    out ={'installed': os.path.exists(model or FREERADIUS_MODEL), 'on': False, 'others': []}
+    out['on'] = _text(root.find('./OPNsense/freeradius/general'), 'enabled', '0') == '1'
+    for node in root.findall('./OPNsense/freeradius/client/clients/client'):
+        name = _text(node, 'name')
+        if name.startswith(PREFIX) and (node.get('uuid') or '').lower() in mine:
+            continue
+        out['others'].append([name, _text(node, 'ip'), _text(node, 'enabled', '1') == '1'])
+    return out
+
+
+def settings(path=None, model=None):
     """{'read', 'enabled', 'url', 'url_text', 'token', 'timeout', 'radius', 'radius_address',
-    'radius_secret_set'}: 'url' the base as server_url() gives it, None where Settings holds no usable
-    one; 'url_text' what Settings holds."""
+    'radius_secret_set', 'freeradius'}: 'url' the base as server_url() gives it, None where Settings
+    holds no usable one; 'url_text' what Settings holds; 'freeradius' as freeradius() gives it."""
     out = defaults()
     try:
         root = read_root(path or CONFIG)
@@ -137,6 +172,7 @@ def settings(path=None):
     address = _text(general, 'radius_address', ADDRESSES[0])
     out['radius_address'] = address if address in ADDRESSES else ADDRESSES[0]
     out['radius_secret_set'] = _text(general, 'radius_secret') != ''
+    out['freeradius'] = freeradius(root, listed(_text(general, 'radius_clients')), model)
     return out
 
 

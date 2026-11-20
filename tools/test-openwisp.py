@@ -232,10 +232,22 @@ def run_all(work):
 # --- settings.py -----------------------------------------------------------------------------------------
 
 def settings_tests(work):
-    conf = settings.settings(os.path.join(FIXTURES, 'config.xml'))
-    check('settings: read from config.xml by element name', conf, {
-        'read': True, 'enabled': True, 'url': 'https://openwisp.example.com/', 'url_text': 'https://openwisp.example.com/',
-        'token': TOKEN, 'timeout': 7, 'radius': True, 'radius_address': 'management_ip', 'radius_secret_set': True})
+    conf = settings.settings(os.path.join(FIXTURES, 'config.xml'), model=os.path.join(work, 'no-such-model.xml'))
+    check('settings: read from config.xml by element name; os-freeradius\'s sections - the owner\'s entries, his openwisp-server '
+          'among them, not the client the plugin made', conf, {
+              'read': True, 'enabled': True, 'url': 'https://openwisp.example.com/', 'url_text': 'https://openwisp.example.com/',
+              'token': TOKEN, 'timeout': 7, 'radius': True, 'radius_address': 'management_ip', 'radius_secret_set': True,
+              'freeradius': {'installed': False, 'on': True, 'others': [['switches', '192.0.2.128/25', True],
+                                                                        ['openwisp-server', '198.51.100.5', False]]}})
+    check('settings: os-freeradius installed where its model is', settings.settings(os.path.join(FIXTURES, 'config.xml'),
+                                                                                  model=os.path.join(FIXTURES, 'config.xml'))['freeradius']['installed'], True)
+    check('settings: the plugin\'s list read as Radius::listed() reads it',
+          settings.listed(' 0B0B0B0B-0000-4000-8000-000000000003,nope,,0b0b0b0b-0000-4000-8000-000000000003'),
+          ['0b0b0b0b-0000-4000-8000-000000000003'])
+    check('settings: this side in one digest - the owner\'s entries in any order the same, a change of one not',
+          (status.radius_local(conf) == status.radius_local(dict(conf, freeradius=dict(conf['freeradius'],
+                                                                                          others=conf['freeradius']['others'][::-1]))),
+           status.radius_local(conf) == status.radius_local(dict(conf, freeradius=dict(conf['freeradius'], on=False)))), (True, False))
     check('settings: usable - on, an address and a token', settings.usable(conf), True)
     missing = settings.settings(os.path.join(work, 'none.xml'))
     check('settings: no config.xml - the defaults, off, read False', (missing['read'], missing['enabled'], missing['url']),
@@ -548,10 +560,14 @@ def status_tests(server, trusted, work):
     calls = os.path.join(work, 'radius-calls')
     stand_in = os.path.join(work, 'radius.php')
     with open(stand_in, 'w', encoding='utf-8') as handle:
-        handle.write('#!/bin/sh\necho "$*" >> %s\nif [ "$1" = off ]; then n=0; else n=2; fi\n'
-                     'printf \'{"status": "ok", "mode": "%%s", "at": %%s, "fingerprint": "%%s", "clients": %%s, '
-                     '"installed": true, "changes": ["openwisp-x: added, 192.0.2.21"], "points": {"9a1e0c52-0001-4b7e-8f00-00000000a001": '
-                     '{"state": "client", "by": "openwisp-ap-hall"}}}\\n\' "$1" "$(date +%%s)" "$3" "$n" | tee %s\n'
+        handle.write('#!/bin/sh\necho "$*" >> %s\nmode=$1; shift; fp=; lo=; forced=false\n'
+                     'while [ $# -gt 0 ]; do case "$1" in --fingerprint) fp=$2; shift 2 ;; --local) lo=$2; shift 2 ;; '
+                     '--force) forced=true; shift ;; *) shift ;; esac; done\n'
+                     'if [ "$mode" = off ]; then n=0; else n=2; fi\n'
+                     'printf \'{"status": "ok", "mode": "%%s", "at": %%s, "fingerprint": "%%s", "local": "%%s", "forced": %%s, '
+                     '"clients": %%s, "installed": true, "changes": ["openwisp-x: added, 192.0.2.21"], "recheck": null, '
+                     '"points": {"9a1e0c52-0001-4b7e-8f00-00000000a001": {"state": "client", "by": "openwisp-ap-hall"}}}\\n\' '
+                     '"$mode" "$(date +%%s)" "$fp" "$lo" "$forced" "$n" | tee %s\n'
                      % (calls, os.path.join(state_dir, 'radius.json')))
     os.chmod(stand_in, 0o755)
     status.RADIUS = stand_in
@@ -566,9 +582,20 @@ def status_tests(server, trusted, work):
         except OSError:
             return []
 
+    def radius_args():
+        with open(calls, encoding='utf-8') as handle:
+            return handle.read().splitlines()[-1].split()
+
     def reset_calls():
         if os.path.exists(calls):
             os.remove(calls)
+
+    def age_radius(seconds, **changes):
+        """radius.json as if its putting in order were `seconds` older, and changed so."""
+        rkept = status.load(status.RADIUS_STATE)
+        rkept['at'] -= seconds
+        rkept.update(changes)
+        status.keep(status.RADIUS_STATE, rkept)
 
     server.standard()
     conf = conf_for(server.base(), radius=True)
@@ -579,15 +606,15 @@ def status_tests(server, trusted, work):
           (True, server.base(), True, 4, 3, None))
     check('the kept answer: 0640, root\'s alone; no key in it', (oct(os.stat(status.STATE).st_mode & 0o777),
                                                              [k for k in keys if k in open(status.STATE).read()]), ('0o640', []))
-    check('RADIUS clients on, a first read: radius.php sync, with the fingerprint', radius_calls(), ['sync'])
-    mark = status.radius_fingerprint(conf, kept)
-    check('the fingerprint passed is the read\'s', open(calls).read().split()[-1], mark)
+    check('RADIUS clients on, a first read: radius.php sync', radius_calls(), ['sync'])
+    args = radius_args()
+    check('the two digests passed - the read\'s answer and this side - and no --force from cron',
+          (args[args.index('--fingerprint') + 1], args[args.index('--local') + 1], '--force' in args),
+          (status.radius_fingerprint(conf, kept), status.radius_local(conf), False))
     reset_calls()
     status.run(conf, 'read')
     check('the same answer within the hour: no RADIUS step', radius_calls(), [])
-    rkept = status.load(status.RADIUS_STATE)
-    rkept['at'] -= 3700
-    status.keep(status.RADIUS_STATE, rkept)
+    age_radius(3700)
     status.run(conf, 'read')
     check('an hour after the last: the RADIUS step all the same', radius_calls(), ['sync'])
     reset_calls()
@@ -595,12 +622,34 @@ def status_tests(server, trusted, work):
     changed['results'][0]['last_ip'] = '192.0.2.99'
     server.answer('/api/v1/monitoring/device/', changed)
     status.run(conf, 'read')
-    check('an access point\'s address changed: the RADIUS step', radius_calls(), ['sync'])
+    check('an access point\'s address changed within ten minutes of the last putting in order: it waits', radius_calls(), [])
+    age_radius(status.SETTLE)
+    status.run(conf, 'read')
+    check('ten minutes on: the RADIUS step - an address that keeps changing costs a save in ten minutes at most', radius_calls(), ['sync'])
     reset_calls()
     changed['results'][0]['monitoring'] = {'status': 'problem'}
     server.answer('/api/v1/monitoring/device/', changed)
+    age_radius(status.SETTLE)
     status.run(conf, 'read')
     check('only a health changed (not deactivated): no RADIUS step', radius_calls(), [])
+    owned = conf_for(server.base(), radius=True, freeradius={'installed': True, 'on': True,
+                                                             'others': [['hall', '192.0.2.21', True]]})
+    status.run(owned, 'read')
+    check('an entry of the owner\'s added in Services: FreeRADIUS: the RADIUS step at once, not after ten minutes', radius_calls(), ['sync'])
+    reset_calls()
+    status.run(owned, 'read')
+    check('and not again while this side stays as it is', radius_calls(), [])
+    status.run(conf_for(server.base(), radius=True, freeradius={'installed': True, 'on': False, 'others': [['hall', '192.0.2.21', True]]}),
+               'read')
+    check('FreeRADIUS switched off: the RADIUS step at once', radius_calls(), ['sync'])
+    reset_calls()
+    status.run(conf, 'read')
+    check('the owner\'s entry taken out again: at once too', radius_calls(), ['sync'])
+    reset_calls()
+    age_radius(0, recheck=status.now() - 1)
+    status.run(conf, 'read')
+    check('a client kept while its access point is missing, its hour up: the RADIUS step', radius_calls(), ['sync'])
+    reset_calls()
 
     said.clear()
     server.answer('/api/v1/monitoring/device/', {'detail': 'Invalid token.'}, code=401)
@@ -609,14 +658,20 @@ def status_tests(server, trusted, work):
     check('a failed read: the last answer kept, the error beside it with its time',
           (kept['ok'], len(kept['points']), kept['error']['code'], kept['error']['status'], kept['at'] < kept['tried'] or
            kept['at'] == kept['tried']), (False, 4, 'token', 401, True))
-    check('a failed read: no RADIUS step', radius_calls(), [])
-    rkept = status.load(status.RADIUS_STATE)
-    rkept['at'] -= 3700
-    status.keep(status.RADIUS_STATE, rkept)
+    check('a failed read: no RADIUS step - nothing it follows from changed', radius_calls(), [])
+    age_radius(0, recheck=status.now() - 1)
     status.run(conf, 'read')
-    check('an hour on, the server still not answering: no RADIUS step - a failed read changes none', radius_calls(), [])
-    rkept['at'] += 3700
-    status.keep(status.RADIUS_STATE, rkept)
+    check('a held client\'s hour up while the server does not answer: no RADIUS step - not until a read works', radius_calls(), [])
+    age_radius(3700, recheck=None)
+    status.run(conf, 'read')
+    check('an hour on, the server still not answering: the hour\'s RADIUS step from the last answer that worked', radius_calls(), ['sync'])
+    reset_calls()
+    status.run(owned, 'read')
+    check('the server not answering, an entry of the owner\'s added: the RADIUS step at once, from the last answer', radius_calls(), ['sync'])
+    reset_calls()
+    status.run(conf, 'read')
+    reset_calls()
+    said[:] = [s for s in said if not s.startswith('RADIUS clients:')]
     check('the system log told of the failure once', said, ['the OpenWISP server could not be read: token: Invalid token.'])
     status.run(conf, 'read')
     check('the same failure again within the hour: not said again', len(said), 1)
@@ -631,6 +686,7 @@ def status_tests(server, trusted, work):
           (3, 'the OpenWISP server could not be read: forbidden: nope'))
     server.standard()
     before = len(said)
+    age_radius(status.SETTLE)
     status.run(conf, 'read')
     back = 'the OpenWISP server answers again: 4 access points, 3 clients'
     check('the end of it: said once - the RADIUS step after it, the address being as before',
