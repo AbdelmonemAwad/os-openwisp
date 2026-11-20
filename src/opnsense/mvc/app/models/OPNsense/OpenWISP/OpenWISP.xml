@@ -1,0 +1,71 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<model>
+    <mount>//OPNsense/OpenWISP</mount>
+    <version>1.0.0</version>
+    <description>OpenWISP server</description>
+    <items>
+        <!--
+            scripts/openwisp/settings.py reads these straight out of config.xml by element name, and
+            radius.php reads the secret through this model, so the names are not free.
+        -->
+        <general>
+            <!-- Off by default (settled point 12): nothing is asked of a server until it is on, with an
+                 address and a token - which OpenWISP.php asks for while it is on. -->
+            <enabled type="BooleanField">
+                <Required>Y</Required>
+                <Default>0</Default>
+            </enabled>
+            <!-- The server's address: https only, its certificate checked against System: Trust
+                 (settled point 6) - a host, its port where it has one, a path where OpenWISP is served
+                 under one; no user, query or fragment (settings.py server_url() reads it the same). -->
+            <url type="TextField">
+                <Required>N</Required>
+                <Mask>/^https:\/\/[A-Za-z0-9.\-]+(:[0-9]{1,5})?(\/[A-Za-z0-9._~\/\-]*)?$|^https:\/\/\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?(\/[A-Za-z0-9._~\/\-]*)?$/</Mask>
+                <ValidationMessage>An https address: https://openwisp.example.com, https://192.0.2.10:8443 or https://[2001:db8::10]/openwisp.</ValidationMessage>
+            </url>
+            <!-- The API token of an account that manages the organizations to show, with view
+                 permissions only (settled points 4 and 5): kept in config.xml, never shown - an empty
+                 field at a save keeps the one there. -->
+            <token type="UpdateOnlyTextField">
+                <Required>N</Required>
+                <Mask>/^[!-~]{8,512}$/</Mask>
+                <ValidationMessage>Token as the server gives it: 8 to 512 letters, digits or signs, no space.</ValidationMessage>
+            </token>
+            <!-- Seconds each request may take (settings.py TIMEOUT): 5, from 2 to 30. -->
+            <timeout type="IntegerField">
+                <Required>Y</Required>
+                <Default>5</Default>
+                <MinimumValue>2</MinimumValue>
+                <MaximumValue>30</MaximumValue>
+                <ValidationMessage>Seconds, from 2 to 30.</ValidationMessage>
+            </timeout>
+            <!-- The plan's optional RADIUS setting (settled point 8b): the access points made clients of
+                 os-freeradius, so the server's access points can use this firewall's RADIUS. Off by
+                 default. -->
+            <radius type="BooleanField">
+                <Required>Y</Required>
+                <Default>0</Default>
+            </radius>
+            <!-- The secret the access points share with FreeRADIUS, as the server's template gives it
+                 to them: printable, no space, quote or backslash - os-freeradius writes it into
+                 clients.conf between quotes as it is - 8 to 128 characters. Never shown. -->
+            <radius_secret type="UpdateOnlyTextField">
+                <Required>N</Required>
+                <Mask>/^[\x21\x23-\x5b\x5d-\x7e]{8,128}$/</Mask>
+                <ValidationMessage>A secret of 8 to 128 characters: letters, digits and signs, without a space, a double quote or a backslash.</ValidationMessage>
+            </radius_secret>
+            <!-- Which of an access point's addresses its client is given (settings.py ADDRESSES). -->
+            <radius_address type="OptionField">
+                <Required>Y</Required>
+                <Default>last_ip</Default>
+                <OptionValues>
+                    <last_ip>Last address</last_ip>
+                    <management_ip>Management address</management_ip>
+                </OptionValues>
+            </radius_address>
+        </general>
+    </items>
+</model>

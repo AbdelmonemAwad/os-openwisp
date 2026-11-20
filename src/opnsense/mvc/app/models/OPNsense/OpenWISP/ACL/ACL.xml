@@ -1,0 +1,14 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<acl>
+    <page-services-openwisp>
+        <name>Services: OpenWISP</name>
+        <description>Allow access to OpenWISP: the access points of the OpenWISP server and their clients, and its settings</description>
+        <patterns>
+            <pattern>ui/openwisp/*</pattern>
+            <pattern>api/openwisp/*</pattern>
+        </patterns>
+    </page-services-openwisp>
+</acl>
