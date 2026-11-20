@@ -58,8 +58,13 @@ LOCK = STATE_DIR + '/read.lock'
 RADIUS_STATE = STATE_DIR + '/radius.json'
 RADIUS = '/usr/local/opnsense/scripts/openwisp/radius.php'
 
-# A read is given 40 s in all, inside cron's minute; Apply waits at most that long for one under way.
+# A read is given 40 s in all, inside cron's minute, and radius.php 40 s to answer. Apply waits at most
+# 30 s for a read under way, so a wait, its own read and its RADIUS step stay inside the 120 s configd
+# gives an action; the removal, which configd does not run, waits 90 s - a read and its RADIUS step.
 DEADLINE = 40
+RADIUS_WAIT = 40
+WAIT_APPLY = 30
+WAIT_REMOVE = 90
 # A read older than this is late: cron reads every minute.
 FRESH = 180
 # What a failure that lasts is said again after in the system log.
@@ -338,16 +343,16 @@ def read(conf, clock=time.monotonic, bundle=None):
 
 class Lock:
     """The plugin's one lock, held by a read and the RADIUS step after it, and by the removal: taken at
-    once, or - waiting - within the deadline, a look each fifth of a second."""
+    once, or within `seconds`, a look each fifth of a second."""
 
-    def __init__(self, wait):
-        self.wait = wait
+    def __init__(self, seconds):
+        self.seconds = seconds
         self.handle = None
 
     def __enter__(self):
         os.makedirs(STATE_DIR, mode=0o750, exist_ok=True)
         self.handle = open(LOCK, 'a')
-        give_up = time.monotonic() + DEADLINE + 15
+        give_up = time.monotonic() + self.seconds
         while True:
             try:
                 fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -355,7 +360,7 @@ class Lock:
             except OSError as exc:
                 if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
                     raise
-            if not self.wait or time.monotonic() >= give_up:
+            if time.monotonic() >= give_up:
                 return False
             time.sleep(0.2)
 
@@ -404,15 +409,22 @@ def radius(mode, mark=''):
     clients; 'off': the plugin's clients taken out - or the error that kept it from giving one. Nothing
     secret is passed: it reads the secret from the plugin's settings, the access points from the state."""
     command = [RADIUS, mode] + (['--fingerprint', mark] if mark else [])
+    found = None
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=110)
-        lines = (done.stdout or '').strip().splitlines()
-        found = json.loads(lines[-1]) if lines else None
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            out, err = child.communicate(timeout=RADIUS_WAIT)
+        except subprocess.TimeoutExpired:
+            # Not killed: it may be saving the configuration, which is not to be cut in the middle. It
+            # ends on its own and keeps its answer; this one says it was late.
+            detail = 'radius.php did not answer within %d s; it is left to end on its own' % RADIUS_WAIT
+        else:
+            lines = (out or '').strip().splitlines()
+            found = json.loads(lines[-1]) if lines else None
+            detail = (err or '').strip()[-300:]
+    except (OSError, ValueError) as exc:
         found = None
         detail = str(exc)
-    else:
-        detail = (done.stderr or '').strip()[-300:]
     if not isinstance(found, dict):
         say('RADIUS clients could not be put in order: %s' % (text(detail) or 'no answer'), syslog.LOG_WARNING)
         # kept as radius.php would have kept its answer, so the page says it and cron's next try waits
@@ -542,7 +554,7 @@ def run(conf, command):
     radius.php where it is due - at every Apply, which may have changed the secret. Returns whether it
     had the lock."""
     apply = command == 'refresh'
-    with Lock(wait=command != 'read') as mine:
+    with Lock({'read': 0, 'refresh': WAIT_APPLY}.get(command, WAIT_REMOVE)) as mine:
         if not mine:
             return False
         kept = load(RADIUS_STATE)

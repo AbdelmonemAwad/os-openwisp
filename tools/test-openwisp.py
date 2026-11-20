@@ -613,14 +613,34 @@ def status_tests(server, trusted, work):
     try:
         check('cron\'s read while another holds the lock: nothing asked, nothing done', (status.run(conf, 'read'), server.asked,
                                                                                        radius_calls()), (False, [], []))
-        kept_deadline = status.DEADLINE
-        status.DEADLINE = -14.5
+        check('the waits: Apply 30 s, inside configd\'s 120 s with its read and RADIUS step; the removal 90 s',
+              (status.WAIT_APPLY + status.DEADLINE + status.RADIUS_WAIT < 120, status.WAIT_REMOVE >= status.DEADLINE + status.RADIUS_WAIT),
+              (True, True))
+        kept_wait = status.WAIT_APPLY
+        status.WAIT_APPLY = 0.5
         began = time.monotonic()
         check('Apply waits for the lock, then gives up', (status.run(conf, 'refresh'), time.monotonic() - began >= 0.4),
               (False, True))
-        status.DEADLINE = kept_deadline
+        status.WAIT_APPLY = kept_wait
     finally:
         holder.close()
+
+    # radius.php late: not killed - it may be saving the configuration - and said
+    marker = os.path.join(work, 'radius-ended')
+    late = os.path.join(work, 'radius-late')
+    with open(late, 'w', encoding='utf-8') as handle:
+        handle.write('#!/bin/sh\nsleep 1.5\ntouch %s\necho \'{"status": "ok"}\'\n' % marker)
+    os.chmod(late, 0o755)
+    status.RADIUS = late
+    kept_wait = status.RADIUS_WAIT
+    status.RADIUS_WAIT = 0.3
+    got = status.radius('sync', 'x')
+    status.RADIUS_WAIT = kept_wait
+    status.RADIUS = stand_in
+    check('radius.php late: said as failed, not waited for', (got['status'], 'did not answer within' in got['error'],
+                                                              os.path.exists(marker)), ('failed', True, False))
+    time.sleep(2)
+    check('radius.php late: not killed, it ended on its own', os.path.exists(marker), True)
 
     # Test
     server.standard()
