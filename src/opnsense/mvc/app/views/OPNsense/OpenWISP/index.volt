@@ -179,10 +179,28 @@
                 return [false, plain("{{ lang._('RADIUS: the access points are made clients of Services: FreeRADIUS after the first read.') }}")];
             }
             let text = plain("{{ lang._('RADIUS: %s access points are clients of Services: FreeRADIUS.') }}").replace('%s', count(r.clients));
+            let warn = false;
             if (r.freeradius_on === false) {
                 text += ' ' + plain("{{ lang._('FreeRADIUS itself is off in Services: FreeRADIUS.') }}");
+                warn = true;
             }
-            return [r.freeradius_on === false, text];
+            if (r.freeradius_running === false) {
+                text += ' ' + plain("{{ lang._('FreeRADIUS is not running after the plugin\'s last change: its log is in Services: FreeRADIUS.') }}");
+                warn = true;
+            }
+            /* radius.php's brake: what the server's answer would have taken out, and why it was not */
+            if (r.held) {
+                text += ' ' + plain("{{ lang._('%s of them are kept while their access points are missing from the server\'s answer: for an hour of reads that work, or until Apply.') }}").replace('%s', count(r.held));
+                warn = true;
+            }
+            if (r.blocked) {
+                text += ' ' + plain("{{ lang._('The server\'s last answer would take out %s of them, more than half: none is taken out until Apply.') }}").replace('%s', count(r.blocked));
+                warn = true;
+            }
+            if (r.foreign && r.foreign.length) {
+                text += ' ' + plain("{{ lang._('Your own clients with a name beginning openwisp-, left as they are: %s.') }}").replace('%s', r.foreign.map(plain).join(', '));
+            }
+            return [warn, text];
         }
 
         /*

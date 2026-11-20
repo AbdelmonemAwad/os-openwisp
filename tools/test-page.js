@@ -415,6 +415,15 @@ check('RADIUS on and in order: how many are clients', radius({installed: true, a
     ['RADIUS: 3 access points are clients of Services: FreeRADIUS.', false]);
 check('RADIUS on, FreeRADIUS itself off: said, amber', radius({installed: true, at: at, status: 'ok', clients: 3, freeradius_on: false}),
     ['RADIUS: 3 access points are clients of Services: FreeRADIUS. FreeRADIUS itself is off in Services: FreeRADIUS.', true]);
+check('RADIUS on, FreeRADIUS not running after the plugin\'s change: said, amber',
+    radius({installed: true, at: at, status: 'ok', clients: 3, freeradius_on: true, freeradius_running: false}),
+    ['RADIUS: 3 access points are clients of Services: FreeRADIUS. FreeRADIUS is not running after the plugin\'s last change: its log is in Services: FreeRADIUS.', true]);
+check('RADIUS on, clients kept by the brake: how many and why, amber',
+    radius({installed: true, at: at, status: 'ok', clients: 4, freeradius_on: true, held: 4, blocked: 4}),
+    ['RADIUS: 4 access points are clients of Services: FreeRADIUS. 4 of them are kept while their access points are missing from the server\'s answer: for an hour of reads that work, or until Apply. The server\'s last answer would take out 4 of them, more than half: none is taken out until Apply.', true]);
+check('RADIUS on, the owner\'s own openwisp- entries: named, as text, not amber',
+    radius({installed: true, at: at, status: 'ok', clients: 2, freeradius_on: true, foreign: ['openwisp-server', 'openwisp-&lt;b&gt;']}),
+    ['RADIUS: 2 access points are clients of Services: FreeRADIUS. Your own clients with a name beginning openwisp-, left as they are: openwisp-server, openwisp-<b>.', false]);
 check('RADIUS off: the quiet line, not amber', (status(base), [shown('ow-radius') !== null, element('ow-radius').classes.includes('text-warning')]),
     [true, false]);
 
