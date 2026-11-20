@@ -1,0 +1,67 @@
+{
+    "count": 3,
+    "next": null,
+    "previous": null,
+    "results": [
+        {
+            "id": "5e5e0000-1201-4c00-8000-000000001201",
+            "organization": "Lab",
+            "device": "ap-hall",
+            "ssid": "lab-wpa2e",
+            "interface_name": "phy0-ap0",
+            "client": {
+                "mac_address": "02:00:00:00:c0:01",
+                "vendor": "Example Phones Inc.",
+                "wifi6": "True",
+                "wifi5": "True",
+                "wifi4": "True",
+                "wmm": true,
+                "wds": false,
+                "wps": false
+            },
+            "start_time": "2026-11-20T08:15:30.123456Z",
+            "stop_time": null,
+            "modified": "2026-11-20T08:15:30.123456Z"
+        },
+        {
+            "id": "5e5e0000-1202-4c00-8000-000000001202",
+            "organization": "Lab",
+            "device": "ap-hall",
+            "ssid": "lab-wpa2e",
+            "interface_name": "phy1-ap0",
+            "client": {
+                "mac_address": "02:00:00:00:c0:02",
+                "vendor": null,
+                "wifi6": "False",
+                "wifi5": "True",
+                "wifi4": "True",
+                "wmm": true,
+                "wds": false,
+                "wps": false
+            },
+            "start_time": "2026-11-20T09:00:00+00:00",
+            "stop_time": null,
+            "modified": "2026-11-20T09:00:00+00:00"
+        },
+        {
+            "id": "5e5e0000-1203-4c00-8000-000000001203",
+            "organization": "Guests",
+            "device": "guest-lobby",
+            "ssid": "guests",
+            "interface_name": "wlan0",
+            "client": {
+                "mac_address": "02:00:00:00:c0:03",
+                "vendor": "",
+                "wifi6": null,
+                "wifi5": null,
+                "wifi4": "True",
+                "wmm": false,
+                "wds": false,
+                "wps": false
+            },
+            "start_time": "2026-11-20T10:30:00+04:00",
+            "stop_time": null,
+            "modified": "2026-11-20T10:30:00+04:00"
+        }
+    ]
+}

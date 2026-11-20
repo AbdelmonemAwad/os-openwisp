@@ -1,0 +1,9 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+# Every minute (settled point 7): the OpenWISP server read and its answer kept, so the page opens on one
+# at most a minute old and never waits on the server. Off, it finds the plugin off, takes away what was
+# kept, and asks nothing of any server.
+
+* * * * * root /usr/local/opnsense/scripts/openwisp/status.py read > /dev/null 2>&1

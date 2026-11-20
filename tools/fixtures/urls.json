@@ -1,0 +1,34 @@
+{
+    "about": "The server's address as Settings takes it: read by tools/test-openwisp.py through settings.py server_url() and by tools/test-model.php through the model's mask and OpenWISP::urlUsable(), so the two read it the same. taken: what Settings holds -> the base the reader asks under.",
+    "taken": {
+        "https://openwisp.example.com": "https://openwisp.example.com/",
+        "https://openwisp.example.com/": "https://openwisp.example.com/",
+        "https://192.0.2.10:8443": "https://192.0.2.10:8443/",
+        "https://[2001:db8::10]/openwisp": "https://[2001:db8::10]/openwisp/",
+        "https://openwisp.example.com/sub/path/": "https://openwisp.example.com/sub/path/",
+        "https://openwisp.example.com:443/": "https://openwisp.example.com:443/",
+        "https://ap-1.example.com/a_b.c~d-e/": "https://ap-1.example.com/a_b.c~d-e/",
+        "https://[::ffff:192.0.2.10]:8443/": "https://[::ffff:192.0.2.10]:8443/"
+    },
+    "refused": [
+        "",
+        "openwisp.example.com",
+        "http://openwisp.example.com",
+        "ftp://openwisp.example.com",
+        "https://",
+        "https://user:pass@openwisp.example.com",
+        "https://openwisp.example.com/?x=1",
+        "https://openwisp.example.com/#top",
+        "https://openwisp.example.com:0/",
+        "https://openwisp.example.com:65536/",
+        "https://openwisp.example.com:/",
+        "https://[2001:db8::zz]/",
+        "https://[192.0.2.10]/",
+        " https://openwisp.example.com",
+        "https://openwisp.example.com ",
+        "https://open wisp.example.com",
+        "https://openwisp.example.com/a b",
+        "https://openwisp.example.com/%41",
+        "https://openwisp.example.com\\path"
+    ]
+}

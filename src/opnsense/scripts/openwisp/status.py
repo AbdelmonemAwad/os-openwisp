@@ -1,0 +1,590 @@
+#!/usr/local/bin/python3
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+"""The access points of the OpenWISP server in Settings, their state and their Wi-Fi clients, read
+from its REST API and kept for the page (the plan's reader).
+
+    status.py read       cron's, each minute: the server read where the plugin is on, its answer kept
+                         in /var/db/os-openwisp/state.json; off, what was kept is taken away
+    status.py refresh    the page's Apply: the same at once, then what the page shows
+    status.py status     what the page shows: the kept answer, its age and its error; nothing is asked
+                         of the server
+    status.py test       the page's Test: one short question of each list, nothing kept
+    status.py remove     the removal's: the plugin's RADIUS clients taken out and what was kept
+                         taken away, once no read is under way
+
+One read at a time, and the RADIUS step after it, under /var/db/os-openwisp/read.lock: cron's read does
+not wait for it, Apply and the removal do.
+
+A read is three questions, each a list in pages of 100 (phase 0's Q1, settled point 2: OpenWISP 24.11
+or later): the organizations the account manages, for their names; the access points with their health
+from openwisp-monitoring (its list carries the controller's fields too, so the controller's own list is
+asked only where the server has no monitoring module); the Wi-Fi sessions still open, for the clients.
+Each device's own key - the secret it fetches its configuration with - is in both device lists: no
+record here copies it, nor anything not named below.
+
+A server that does not answer leaves the last answer as it was, with the error and its time beside it;
+the page shows both (the plan's acceptance). Each command exits 0, and each but cron's read prints one
+JSON answer.
+
+With "RADIUS clients" on in Settings, the access points are made clients of os-freeradius (radius.php)
+after a read whose answer changed what they would be, at each Apply, and once an hour; with it off, or
+the plugin off, the plugin's clients are taken out. A failed read changes none of them.
+"""
+
+import datetime
+import errno
+import fcntl
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import syslog
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import client                                       # noqa: E402
+import settings                                     # noqa: E402
+
+STATE_DIR = '/var/db/os-openwisp'
+STATE = STATE_DIR + '/state.json'
+LOCK = STATE_DIR + '/read.lock'
+RADIUS_STATE = STATE_DIR + '/radius.json'
+RADIUS = '/usr/local/opnsense/scripts/openwisp/radius.php'
+
+# A read is given 40 s in all, inside cron's minute; Apply waits at most that long for one under way.
+DEADLINE = 40
+# A read older than this is late: cron reads every minute.
+FRESH = 180
+# What a failure that lasts is said again after in the system log.
+RESAY = 3600
+# At most this many access points and clients are kept.
+MAX_POINTS = 5000
+MAX_CLIENTS = 20000
+
+ORGANIZATIONS = 'api/v1/users/organization/'
+MONITORING = 'api/v1/monitoring/device/'
+CONTROLLER = 'api/v1/controller/device/'
+SESSIONS = 'api/v1/monitoring/wifi-session/'
+OPEN = {'stop_time__isnull': 'true'}
+
+MAC = re.compile(r'^[0-9a-f]{2}([:-]?)[0-9a-f]{2}(\1[0-9a-f]{2}){4}$')
+WORD = re.compile(r'^[a-z_]{1,24}$')
+
+
+def now():
+    return int(time.time())
+
+
+def say(text, level=syslog.LOG_NOTICE):
+    try:
+        syslog.openlog('os-openwisp', 0, syslog.LOG_USER)
+        syslog.syslog(level, text)
+    except OSError:
+        pass
+
+
+# --- the records ------------------------------------------------------------------------------------
+
+
+def text(value, size=200):
+    return client.clean(value, size)
+
+
+def mac(value):
+    """A MAC in one form - six pairs of lower-case digits joined by colons - or ''."""
+    found = (value if isinstance(value, str) else '').strip().lower()
+    if not MAC.match(found):
+        return ''
+    digits = re.sub(r'[:-]', '', found)
+    return ':'.join(digits[i:i + 2] for i in range(0, 12, 2))
+
+
+def address(value):
+    """An IPv4 or IPv6 address as text in its compressed form, or ''."""
+    if not isinstance(value, str) or not value.strip():
+        return ''
+    try:
+        return ipaddress.ip_address(value.strip()).compressed
+    except ValueError:
+        return ''
+
+
+def word(value):
+    """A state the server names in one lower-case word (applied, critical, ...), or ''."""
+    found = value.strip().lower() if isinstance(value, str) else ''
+    return found if WORD.match(found) else ''
+
+
+def when(value):
+    """An ISO 8601 time with its zone, as epoch seconds, or None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        found = datetime.datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    if found.tzinfo is None:
+        found = found.replace(tzinfo=datetime.timezone.utc)
+    return int(found.timestamp())
+
+
+def truth(value):
+    return value is True or (isinstance(value, str) and value.strip().lower() == 'true')
+
+
+def point(raw, organizations, monitoring):
+    """One access point as the page shows it, from a device of either list. Named fields only: the
+    device's key is never one of them."""
+    config = raw.get('config') if isinstance(raw.get('config'), dict) else {}
+    health = raw.get('monitoring') if isinstance(raw.get('monitoring'), dict) else {}
+    organization = text(raw.get('organization'), 64)
+    return {
+        'id': text(raw.get('id'), 64),
+        'name': text(raw.get('name')),
+        'organization_id': organization,
+        'organization': organizations.get(organization, ''),
+        'mac': mac(raw.get('mac_address')),
+        'last_ip': address(raw.get('last_ip')),
+        'management_ip': address(raw.get('management_ip')),
+        'model': text(raw.get('model')),
+        'os': text(raw.get('os')),
+        'system': text(raw.get('system')),
+        'config': word(config.get('status')),
+        'config_error': text(config.get('error_reason'), 500),
+        'health': word(health.get('status')) if monitoring else '',
+        'clients': 0,
+    }
+
+
+def session(raw):
+    """One Wi-Fi client of an open session, as the page shows it."""
+    who = raw.get('client') if isinstance(raw.get('client'), dict) else {}
+    standard = ''
+    for generation, field in (('6', 'wifi6'), ('5', 'wifi5'), ('4', 'wifi4')):
+        if truth(who.get(field)):
+            standard = generation
+            break
+    return {
+        'id': text(raw.get('id'), 64),
+        'mac': mac(who.get('mac_address')),
+        'vendor': text(who.get('vendor')),
+        'point': text(raw.get('device')),
+        'organization': text(raw.get('organization')),
+        'ssid': text(raw.get('ssid')),
+        'interface': text(raw.get('interface_name'), 64),
+        'standard': standard,
+        'since': when(raw.get('start_time')),
+    }
+
+
+def attach(points, clients):
+    """Each access point's count of the open sessions: a session names its access point and its
+    organization by name; where no access point has its organization's name - the organizations were not
+    read - by the access point's name alone, when only one has it."""
+    by_both = {}
+    by_name = {}
+    for p in points:
+        by_both.setdefault((p['organization'], p['name']), []).append(p)
+        by_name.setdefault(p['name'], []).append(p)
+    for c in clients:
+        found = by_both.get((c['organization'], c['point'])) or []
+        if len(found) != 1:
+            found = by_name.get(c['point']) or []
+        if len(found) == 1:
+            found[0]['clients'] += 1
+
+
+def counts(points, clients, monitoring):
+    out = {'points': len(points), 'clients': len(clients),
+           'with_clients': sum(1 for p in points if p['clients'])}
+    for health in ('ok', 'problem', 'critical', 'unknown', 'deactivated'):
+        out[health] = sum(1 for p in points if p['health'] == health) if monitoring else None
+    return out
+
+
+# --- a read -----------------------------------------------------------------------------------------
+
+
+def read_server(conf, clock=time.monotonic, bundle=None):
+    """The server's answer: {'monitoring', 'organizations', 'organizations_error', 'points', 'clients',
+    'requests', 'truncated'}. A ReadError where a list the page needs could not be read; the
+    organizations' names are not one of them - an account without the right to see the organizations
+    (403), or a server without that list (404), gets the access points without their organization's
+    name, and the error is kept for the page."""
+    api = client.Client(conf['url'], conf['token'], conf['timeout'], deadline=clock() + DEADLINE, bundle=bundle,
+                        clock=clock)
+    organizations = {}
+    organizations_error = None
+    try:
+        found, _ = api.pages(ORGANIZATIONS)
+        for org in found:
+            key = text(org.get('id'), 64)
+            if key:
+                organizations[key] = text(org.get('name'))
+    except client.ReadError as exc:
+        if exc.code not in ('forbidden', 'missing'):
+            raise
+        organizations_error = exc.as_dict()
+    monitoring = True
+    try:
+        devices, _ = api.pages(MONITORING)
+    except client.ReadError as exc:
+        if exc.code != 'missing':
+            raise
+        # no monitoring module on the server: the controller's own list, without health or clients
+        monitoring = False
+        devices, _ = api.pages(CONTROLLER)
+    sessions = []
+    if monitoring:
+        sessions, _ = api.pages(SESSIONS, OPEN)
+    points = [point(d, organizations, monitoring) for d in devices[:MAX_POINTS]]
+    points = [p for p in points if p['id']]
+    seen = set()
+    unique = []
+    for p in points:
+        if p['id'] not in seen:
+            seen.add(p['id'])
+            unique.append(p)
+    clients = [session(s) for s in sessions[:MAX_CLIENTS]]
+    attach(unique, clients)
+    unique.sort(key=lambda p: (p['name'].lower(), p['id']))
+    clients.sort(key=lambda c: (c['point'].lower(), c['mac']))
+    return {'monitoring': monitoring, 'organizations': organizations, 'organizations_error': organizations_error,
+            'points': unique, 'clients': clients, 'requests': api.requests,
+            'truncated': len(devices) > MAX_POINTS or len(sessions) > MAX_CLIENTS}
+
+
+def load(path):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            found = json.load(handle)
+        return found if isinstance(found, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def keep(path, data):
+    """Written whole beside itself, then renamed into place: a reader never sees half of it. 0640."""
+    os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+    temporary = path + '.new'
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+        json.dump(data, handle, separators=(',', ':'))
+    os.chmod(temporary, 0o640)
+    os.replace(temporary, path)
+
+
+def forget(path):
+    try:
+        os.remove(path)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def tell(old, new):
+    """What the system log is told of this read: a failure once, again after an hour or when the clock
+    went back, its end once. Returns the record of what was said, kept in the state."""
+    said = (old or {}).get('said') or {}
+    error = new.get('error')
+    stamp = new['tried']
+    if error:
+        same = said.get('code') == error['code']
+        if not same or stamp - said.get('at', 0) >= RESAY or stamp < said.get('at', 0):
+            say('the OpenWISP server could not be read: %s%s' % (error['code'], (': ' + error['detail']) if error['detail'] else ''),
+                syslog.LOG_WARNING)
+            return {'code': error['code'], 'at': stamp}
+        return said
+    if said.get('code'):
+        say('the OpenWISP server answers again: %d access points, %d clients' % (len(new['points']), len(new['clients'])))
+    return {}
+
+
+def read(conf, clock=time.monotonic, bundle=None):
+    """One read, kept: the new answer, or the last one with the error beside it. The caller holds the
+    lock."""
+    old = load(STATE)
+    if old is not None and old.get('server') != conf['url']:
+        old = None                                  # another server's answer is not this one's
+    started = now()
+    begun = clock()
+    new = {
+        'version': 1, 'server': conf['url'], 'tried': started, 'took': None, 'error': None,
+        'at': (old or {}).get('at'), 'monitoring': (old or {}).get('monitoring'),
+        'organizations_error': (old or {}).get('organizations_error'),
+        'points': (old or {}).get('points') or [], 'clients': (old or {}).get('clients') or [],
+        'truncated': (old or {}).get('truncated', False), 'ok': False,
+    }
+    try:
+        found = read_server(conf, clock=clock, bundle=bundle)
+    except client.ReadError as exc:
+        new['error'] = dict(exc.as_dict(), at=started)
+    else:
+        new.update({'at': started, 'ok': True, 'monitoring': found['monitoring'],
+                    'organizations_error': found['organizations_error'], 'points': found['points'],
+                    'clients': found['clients'], 'truncated': found['truncated'], 'requests': found['requests']})
+    new['took'] = round(clock() - begun, 3)
+    new['said'] = tell(old, new)
+    keep(STATE, new)
+    return new
+
+
+class Lock:
+    """The plugin's one lock, held by a read and the RADIUS step after it, and by the removal: taken at
+    once, or - waiting - within the deadline, a look each fifth of a second."""
+
+    def __init__(self, wait):
+        self.wait = wait
+        self.handle = None
+
+    def __enter__(self):
+        os.makedirs(STATE_DIR, mode=0o750, exist_ok=True)
+        self.handle = open(LOCK, 'a')
+        give_up = time.monotonic() + DEADLINE + 15
+        while True:
+            try:
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except OSError as exc:
+                if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
+                    raise
+            if not self.wait or time.monotonic() >= give_up:
+                return False
+            time.sleep(0.2)
+
+    def __exit__(self, *_):
+        self.handle.close()
+        return False
+
+
+# --- RADIUS: radius.php, when its answer would change --------------------------------------------------
+
+
+def radius_fingerprint(conf, state):
+    """What the plugin's RADIUS clients follow from, in one value: a digest of the server, the address
+    chosen and each access point's id, name, that address and whether it is deactivated."""
+    field = conf['radius_address']
+    points = sorted((p.get('id', ''), p.get('name', ''), p.get(field, ''),
+                     p.get('health') == 'deactivated' or p.get('config') in ('deactivating', 'deactivated'))
+                    for p in (state or {}).get('points') or [])
+    digest = hashlib.sha256(json.dumps([conf['url'], field, points]).encode('utf-8')).hexdigest()
+    return digest[:32]
+
+
+def radius_due(conf, state, kept, at):
+    """Whether radius.php is to run after cron's read, RADIUS clients on: after a read that worked and
+    changed what they follow from, and once an hour all the same - something changed in Services:
+    FreeRADIUS, or os-freeradius came. A failed read changes nothing: no call."""
+    if not (state or {}).get('ok'):
+        return False
+    if kept is None or kept.get('mode') != 'sync':
+        return True
+    last = kept.get('at') or 0
+    return kept.get('fingerprint') != radius_fingerprint(conf, state) or at - last >= RESAY or at < last
+
+
+def off_due(kept, at):
+    """Whether cron is to run radius.php off: while the plugin has clients, and not again within the hour
+    of an off that failed."""
+    if not (kept and kept.get('clients')):
+        return False
+    last = kept.get('at') or 0
+    return not (kept.get('status') == 'failed' and kept.get('mode') == 'off' and 0 <= at - last < RESAY)
+
+
+def radius(mode, mark=''):
+    """radius.php's answer - mode 'sync': the access points of the kept answer made the plugin's
+    clients; 'off': the plugin's clients taken out - or the error that kept it from giving one. Nothing
+    secret is passed: it reads the secret from the plugin's settings, the access points from the state."""
+    command = [RADIUS, mode] + (['--fingerprint', mark] if mark else [])
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=110)
+        lines = (done.stdout or '').strip().splitlines()
+        found = json.loads(lines[-1]) if lines else None
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        found = None
+        detail = str(exc)
+    else:
+        detail = (done.stderr or '').strip()[-300:]
+    if not isinstance(found, dict):
+        say('RADIUS clients could not be put in order: %s' % (text(detail) or 'no answer'), syslog.LOG_WARNING)
+        # kept as radius.php would have kept its answer, so the page says it and cron's next try waits
+        # for a change or the hour, as after an answer
+        before = load(RADIUS_STATE) or {}
+        found = {'status': 'failed', 'mode': mode, 'at': now(), 'fingerprint': mark, 'error': text(detail) or 'no answer',
+                 'installed': before.get('installed'), 'freeradius_on': before.get('freeradius_on'),
+                 'clients': before.get('clients', 0), 'points': {}, 'changes': []}
+        try:
+            keep(RADIUS_STATE, found)
+        except OSError:
+            pass
+        return found
+    for change in found.get('changes') or []:
+        say('RADIUS clients: %s' % text(change))
+    return found
+
+
+# --- what the page shows ------------------------------------------------------------------------------
+
+
+def page(conf, state, kept, at=None):
+    """The page's answer: the server's state, the kept answer where it is this server's, and the RADIUS
+    clients as radius.php last left them."""
+    at = now() if at is None else at
+    if state is not None and state.get('server') != conf['url']:
+        state = None
+    out = {
+        'enabled': conf['enabled'], 'read': conf['read'], 'url': conf['url'] or '', 'now': at,
+        'state': 'off', 'at': None, 'tried': None, 'took': None, 'error': None, 'monitoring': None,
+        'organizations_error': None, 'truncated': False, 'points': [], 'clients': [],
+        'counts': counts([], [], False),
+    }
+    if conf['enabled']:
+        if not settings.usable(conf):
+            out['state'] = 'unset'
+        elif state is None:
+            out['state'] = 'waiting'
+        else:
+            for key in ('at', 'tried', 'took', 'error', 'monitoring', 'organizations_error', 'truncated'):
+                out[key] = state.get(key)
+            out['points'] = state.get('points') or []
+            out['clients'] = state.get('clients') or []
+            out['counts'] = counts(out['points'], out['clients'], bool(state.get('monitoring')))
+            tried = state.get('tried') or 0
+            if state.get('error'):
+                out['state'] = 'failing'
+            elif at - tried > FRESH or tried > at + FRESH:
+                out['state'] = 'late'
+            else:
+                out['state'] = 'connected'
+    out['radius'] = radius_view(conf, kept, out['points'])
+    return out
+
+
+def radius_view(conf, kept, points):
+    """The RADIUS line and column: on or off, os-freeradius there or not, how many access points are its
+    clients, and for each one that is not, why (radius.php's answer, kept in radius.json)."""
+    view = {'enabled': bool(settings.usable(conf) and conf['radius']), 'installed': None, 'clients': 0,
+            'at': None, 'status': None, 'error': None, 'address': conf['radius_address'], 'freeradius_on': None,
+            'secret': conf['radius_secret_set']}
+    states = {}
+    if kept:
+        for key in ('installed', 'clients', 'at', 'status', 'error', 'freeradius_on'):
+            view[key] = kept.get(key, view[key])
+        states = kept.get('points') if isinstance(kept.get('points'), dict) else {}
+    for p in points:
+        found = states.get(p['id']) if view['enabled'] and kept and kept.get('mode') == 'sync' else None
+        p['radius'] = word(found.get('state')) if isinstance(found, dict) else ''
+        p['radius_by'] = text(found.get('by')) if isinstance(found, dict) else ''
+    return view
+
+
+# --- the Test button ----------------------------------------------------------------------------------
+
+
+def _count(api, path, query):
+    """The count a list gives on its first page of one item."""
+    data = api.get(path, dict(query, page_size=1))
+    if not isinstance(data, dict) or not isinstance(data.get('results'), list):
+        raise client.ReadError('answer', 'not a list of results', 200)
+    found = data.get('count')
+    return found if isinstance(found, int) and not isinstance(found, bool) else None
+
+
+def test(conf, clock=time.monotonic, bundle=None):
+    """One short question of each list - a page of one - and what each answered: the server reached,
+    the token taken, what the account may see. Nothing is kept: the settings saved are the ones tried."""
+    out = {'ok': False, 'monitoring': None, 'organizations': None, 'points': None, 'clients': None,
+           'organizations_error': None, 'error': None}
+    if not conf['url'] or not settings.token_ok(conf['token']):
+        out['error'] = {'code': 'unset', 'detail': '', 'status': None}
+        return out
+    try:
+        api = client.Client(conf['url'], conf['token'], conf['timeout'], deadline=clock() + DEADLINE, bundle=bundle,
+                            clock=clock)
+        try:
+            out['organizations'] = _count(api, ORGANIZATIONS, {})
+        except client.ReadError as exc:
+            if exc.code not in ('forbidden', 'missing'):
+                raise
+            out['organizations_error'] = exc.as_dict()
+        try:
+            out['points'] = _count(api, MONITORING, {})
+            out['monitoring'] = True
+        except client.ReadError as exc:
+            if exc.code != 'missing':
+                raise
+            out['monitoring'] = False
+            out['points'] = _count(api, CONTROLLER, {})
+        if out['monitoring']:
+            out['clients'] = _count(api, SESSIONS, OPEN)
+        out['ok'] = True
+    except client.ReadError as exc:
+        out['error'] = exc.as_dict()
+    return out
+
+
+# --- the commands ------------------------------------------------------------------------------------
+
+
+def run(conf, command):
+    """read (cron's), refresh (Apply's) or remove (the removal's), under the lock - cron's not waiting
+    for it: the next minute reads. Off - or on without an address and a token, which the page does not
+    let be saved - the kept answer goes, its clients' addresses with it, and the plugin's RADIUS clients
+    are taken out where it has any; so at the removal, whatever Settings says. On, a read; then
+    radius.php where it is due - at every Apply, which may have changed the secret. Returns whether it
+    had the lock."""
+    apply = command == 'refresh'
+    with Lock(wait=command != 'read') as mine:
+        if not mine:
+            return False
+        kept = load(RADIUS_STATE)
+        if command == 'remove' or not settings.usable(conf):
+            forget(STATE)
+            if command != 'read' or off_due(kept, now()):
+                radius('off')
+            return True
+        state = read(conf)
+        if conf['radius']:
+            if apply or radius_due(conf, state, kept, now()):
+                radius('sync', radius_fingerprint(conf, state))
+        elif apply or off_due(kept, now()):
+            radius('off')
+        return True
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else ''
+    if command not in ('read', 'refresh', 'status', 'test', 'remove'):
+        print(json.dumps({'error': 'usage: status.py read|refresh|status|test|remove'}))
+        return 0
+    conf = settings.settings()
+    if command == 'test':
+        print(json.dumps(test(conf)))
+        return 0
+    if command in ('read', 'refresh', 'remove'):
+        try:
+            mine = run(conf, command)
+        except OSError as exc:
+            say('a read could not be kept: %s' % exc, syslog.LOG_ERR)
+            print(json.dumps({'enabled': conf['enabled'], 'state': 'unreadable',
+                              'error': {'code': 'state', 'detail': text(str(exc)), 'status': None}}))
+            return 0
+        if command == 'read':
+            return 0
+        if command == 'remove':
+            print(json.dumps({'removed': mine, 'radius': load(RADIUS_STATE)}))
+            return 0
+    print(json.dumps(page(conf, load(STATE), load(RADIUS_STATE))))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
