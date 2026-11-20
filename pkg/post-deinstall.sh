@@ -1,0 +1,48 @@
+#!/bin/sh
+# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+#
+# Run by pkg(8) after the files of os-openwisp have been removed. The plugin's clients in Services:
+# FreeRADIUS were taken out in pre-deinstall, while the scripts that do it were there. Kept: the settings
+# in config.xml.
+#
+# Should pkg run it in an upgrade, where nothing is to go, PKG_UPGRADE is set: what was read and the menu
+# stay, and the new package's post-install writes the menu again.
+if [ -n "${PKG_UPGRADE}" ]; then
+	exit 0
+fi
+
+if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
+	/usr/local/opnsense/scripts/firmware/register.php remove os-openwisp > /dev/null 2>&1 || true
+fi
+
+if [ -f /usr/local/etc/rc.d/configd ]; then
+	/usr/local/etc/rc.d/configd restart
+fi
+
+if [ -f /usr/local/etc/rc.configure_plugins ]; then
+	echo "Reloading plugin configuration"
+	/usr/local/etc/rc.configure_plugins POST_DEINSTALL
+fi
+
+# The menu file place-menu.sh wrote is not one of the package's files, so pkg left it, and the
+# model's directory with it. The menu is cached by PHP in /var/lib/php/tmp on 26.7, in /tmp before;
+# the page as PHP compiled it, in /var/lib/php/cache.
+rm -f /usr/local/opnsense/mvc/app/models/OPNsense/OpenWISP/Menu/Menu.xml
+rmdir /usr/local/opnsense/mvc/app/models/OPNsense/OpenWISP/Menu /usr/local/opnsense/mvc/app/models/OPNsense/OpenWISP 2>/dev/null || true
+rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /tmp/opnsense_menu_cache.xml
+find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_openwisp_*' -delete 2> /dev/null || true
+
+# Nor what Python compiles beside a script it imports, which would keep the scripts' directory; nor
+# what was read of the server and the lock in /var/db; nor what the self-update keeps. The plugin's own
+# directories go once empty: pkg removes the files it laid down, and not every directory.
+rm -rf /usr/local/opnsense/scripts/openwisp/__pycache__ /var/db/os-openwisp /usr/local/share/os-openwisp
+for d in /usr/local/opnsense/scripts/openwisp /usr/local/opnsense/mvc/app/library/OPNsense/OpenWISP \
+    /usr/local/opnsense/mvc/app/controllers/OPNsense/OpenWISP /usr/local/opnsense/mvc/app/models/OPNsense/OpenWISP \
+    /usr/local/opnsense/mvc/app/views/OPNsense/OpenWISP; do
+	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
+done
+
+# cron without the read each minute
+[ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl cron restart > /dev/null 2>&1 || true
+
+echo "OpenWISP removed; its settings stay in config.xml"

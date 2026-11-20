@@ -1,0 +1,18 @@
+OpenWISP shows in OPNsense the access points of an OpenWISP server the
+user runs elsewhere - OpenWISP 24.11 or later - read from its REST API
+once a minute: each access point with its organization, its health and
+its configuration's state, and the Wi-Fi clients connected now. It only
+reads, with the token of an account that may view, over https, the
+server's certificate checked against System: Trust. A server that does
+not answer leaves the last read on the page, with its age and the error.
+Optionally, the access points are made clients (NAS) of os-freeradius,
+so those the server sets up for WPA-Enterprise can authenticate against
+this firewall. Off by default. It changes no rule, no interface and no
+setting of os-xgs-npu.
+
+Plugin Changelog
+================
+
+1.0.0
+
+* Initial release
