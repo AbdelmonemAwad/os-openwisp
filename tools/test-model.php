@@ -207,6 +207,12 @@ namespace {
          'the secret mask: printable, no space, double quote or backslash - what clients.conf takes between quotes - 8 to 128');
     same([type_of($xml, 'url'), type_of($xml, 'token'), type_of($xml, 'radius_secret'), type_of($xml, 'radius_address')],
          ['TextField', 'UpdateOnlyTextField', 'UpdateOnlyTextField', 'OptionField'], 'the token and the secret: never shown (UpdateOnlyTextField)');
+    $list_mask = element($xml, 'general/radius_clients/Mask');
+    same([type_of($xml, 'radius_clients'), element($xml, 'general/radius_clients/MaskPerItem'),
+          preg_match($list_mask, '0c0c0c0c-0000-4000-8000-000000000001'), preg_match($list_mask, 'openwisp-ap-hall')],
+         ['CSVListField', 'Y', 1, 0], 'the list of the clients the plugin made: uuids, each checked, as OPNsense writes them');
+    check(strpos(file_get_contents($root . '/src/opnsense/mvc/app/controllers/OPNsense/OpenWISP/forms/general.xml'), 'radius_clients') === false,
+          'the list never on the form: radius.php alone writes it');
 
     /* the XML in step with settings.py */
     $py = file_get_contents($root . '/src/opnsense/scripts/openwisp/settings.py');

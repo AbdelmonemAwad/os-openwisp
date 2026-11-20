@@ -66,6 +66,15 @@
                     <management_ip>Management address</management_ip>
                 </OptionValues>
             </radius_address>
+            <!-- The clients of Services: FreeRADIUS the plugin made, by their uuids: never on the form,
+                 written by radius.php alone. A client is the plugin's when it is here and its name
+                 begins "openwisp-", so one of the owner's so named is never taken for one; in
+                 config.xml, so a backup and a restore keep it with the clients it names. -->
+            <radius_clients type="CSVListField">
+                <Required>N</Required>
+                <Mask>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/</Mask>
+                <MaskPerItem>Y</MaskPerItem>
+            </radius_clients>
         </general>
     </items>
 </model>
