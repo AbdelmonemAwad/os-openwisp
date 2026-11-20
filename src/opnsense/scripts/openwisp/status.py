@@ -77,7 +77,9 @@ WAIT_REMOVE = 90
 FRESH = 180
 # What a failure that lasts is said again after in the system log.
 RESAY = 3600
-# At most this many access points and clients are kept.
+# At most this many access points and clients are kept: each list is asked for as many pages of 100 as
+# that takes - 50 and 200 - and a longer one is kept cut there, said as truncated, not failed. Whether
+# 250 pages fit in the 40 s on a firewall is not measured yet.
 MAX_POINTS = 5000
 MAX_CLIENTS = 20000
 
@@ -225,18 +227,38 @@ def counts(points, clients, monitoring):
 # --- a read -----------------------------------------------------------------------------------------
 
 
+def unique(records, most):
+    """Each record once, by its id, at most `most` of them; one without an id is left out. A list read
+    page by page while it changes - a session opened between two pages pushes the last of one onto the
+    next - can give a record twice."""
+    seen = set()
+    out = []
+    for record in records:
+        if record['id'] and record['id'] not in seen:
+            seen.add(record['id'])
+            out.append(record)
+    return out[:most], len(out) > most
+
+
+def pages_for(most):
+    """How many pages of the server's largest size hold `most` records."""
+    return -(-most // client.PAGE_SIZE)
+
+
 def read_server(conf, clock=time.monotonic, bundle=None):
     """The server's answer: {'monitoring', 'organizations', 'organizations_error', 'points', 'clients',
-    'requests', 'truncated'}. A ReadError where a list the page needs could not be read; the
-    organizations' names are not one of them - an account without the right to see the organizations
-    (403), or a server without that list (404), gets the access points without their organization's
-    name, and the error is kept for the page."""
+    'requests', 'truncated', 'points_truncated'}. A ReadError where a list the page needs could not be
+    read; the organizations' names are not one of them - an account without the right to see the
+    organizations (403), or a server without that list (404), gets the access points without their
+    organization's name, and the error is kept for the page. A list longer than is kept is cut at
+    MAX_POINTS or MAX_CLIENTS and said: truncated, and points_truncated where it is the access points',
+    which then take no RADIUS client away."""
     api = client.Client(conf['url'], conf['token'], conf['timeout'], deadline=clock() + DEADLINE, bundle=bundle,
                         clock=clock)
     organizations = {}
     organizations_error = None
     try:
-        found, _ = api.pages(ORGANIZATIONS)
+        found, _, _ = api.pages(ORGANIZATIONS)
         for org in found:
             key = text(org.get('id'), 64)
             if key:
@@ -247,31 +269,25 @@ def read_server(conf, clock=time.monotonic, bundle=None):
         organizations_error = exc.as_dict()
     monitoring = True
     try:
-        devices, _ = api.pages(MONITORING)
+        devices, _, devices_cut = api.pages(MONITORING, limit=pages_for(MAX_POINTS))
     except client.ReadError as exc:
         if exc.code != 'missing':
             raise
         # no monitoring module on the server: the controller's own list, without health or clients
         monitoring = False
-        devices, _ = api.pages(CONTROLLER)
-    sessions = []
+        devices, _, devices_cut = api.pages(CONTROLLER, limit=pages_for(MAX_POINTS))
+    sessions, sessions_cut = [], False
     if monitoring:
-        sessions, _ = api.pages(SESSIONS, OPEN)
-    points = [point(d, organizations, monitoring) for d in devices[:MAX_POINTS]]
-    points = [p for p in points if p['id']]
-    seen = set()
-    unique = []
-    for p in points:
-        if p['id'] not in seen:
-            seen.add(p['id'])
-            unique.append(p)
-    clients = [session(s) for s in sessions[:MAX_CLIENTS]]
-    attach(unique, clients)
-    unique.sort(key=lambda p: (p['name'].lower(), p['id']))
+        sessions, _, sessions_cut = api.pages(SESSIONS, OPEN, limit=pages_for(MAX_CLIENTS))
+    points, points_over = unique([point(d, organizations, monitoring) for d in devices], MAX_POINTS)
+    clients, clients_over = unique([session(s) for s in sessions], MAX_CLIENTS)
+    attach(points, clients)
+    points.sort(key=lambda p: (p['name'].lower(), p['id']))
     clients.sort(key=lambda c: (c['point'].lower(), c['mac']))
+    points_truncated = devices_cut or points_over
     return {'monitoring': monitoring, 'organizations': organizations, 'organizations_error': organizations_error,
-            'points': unique, 'clients': clients, 'requests': api.requests,
-            'truncated': len(devices) > MAX_POINTS or len(sessions) > MAX_CLIENTS}
+            'points': points, 'clients': clients, 'requests': api.requests,
+            'truncated': points_truncated or sessions_cut or clients_over, 'points_truncated': points_truncated}
 
 
 def load(path):
@@ -339,7 +355,8 @@ def read(conf, clock=time.monotonic, bundle=None):
         'at': (old or {}).get('at'), 'monitoring': (old or {}).get('monitoring'),
         'organizations_error': (old or {}).get('organizations_error'),
         'points': (old or {}).get('points') or [], 'clients': (old or {}).get('clients') or [],
-        'truncated': (old or {}).get('truncated', False), 'ok': False,
+        'truncated': (old or {}).get('truncated', False),
+        'points_truncated': (old or {}).get('points_truncated', False), 'ok': False,
     }
     try:
         with client.bounded(BOUND):
@@ -349,7 +366,8 @@ def read(conf, clock=time.monotonic, bundle=None):
     else:
         new.update({'at': started, 'ok': True, 'monitoring': found['monitoring'],
                     'organizations_error': found['organizations_error'], 'points': found['points'],
-                    'clients': found['clients'], 'truncated': found['truncated'], 'requests': found['requests']})
+                    'clients': found['clients'], 'truncated': found['truncated'],
+                    'points_truncated': found['points_truncated'], 'requests': found['requests']})
     new['took'] = round(clock() - begun, 3)
     new['said'] = tell(old, new)
     keep(STATE, new)

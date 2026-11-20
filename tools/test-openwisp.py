@@ -14,10 +14,11 @@ the address; every failure by its code - a name not found, a refused connection,
 deadline, a certificate not trusted or for another name, 401, 403, 404, another status, an answer that is
 no JSON or too large; a server that sends its answer a byte at a time - its body cut at the deadline, its
 status line and headers by the wall clock (client.bounded()), a read and Test cut so at BOUND; the
-pages of a list asked by their number at the address in Settings, whatever its
-"next" link names; a read - the organizations' names, the access points with their health, the open
-sessions as clients, the controller's list where the server has no monitoring module, the organizations
-not readable - kept with no device's key in it; a failure keeping the last answer beside the error, and
+pages of a list asked by their number at the address in Settings, whatever its "next" link names, and a
+list longer than its bound kept cut there and said, not failed; a read - the organizations' names, the
+access points with their health, the open sessions as clients, each once however the list moved between
+its pages, the controller's list where the server has no monitoring module, the organizations not
+readable - kept with no device's key in it; a failure keeping the last answer beside the error, and
 another server's answer dropped; the system log told once, again after an hour, and at the end; the
 page's states; the RADIUS step - called when its answer would change, at each Apply, once an hour, never
 after a failed read, and off only while the plugin has clients; one read at a time; the Test button; the
@@ -416,16 +417,19 @@ def client_tests(server, trusted, other):
                           'next': 'http://elsewhere.example:8000/api/v1/monitoring/device/?page=%d' % (page + 1) if more else None}, 0)
     server.routes['/api/v1/monitoring/device/'] = paged
     server.asked.clear()
-    found, count = api.pages('api/v1/monitoring/device/')
-    check('pages: every item, the count the server gave', (len(found), count, found[-1]['id']), (150, 150, 'd149'))
+    found, count, cut = api.pages('api/v1/monitoring/device/')
+    check('pages: every item, the count the server gave, not cut', (len(found), count, found[-1]['id'], cut), (150, 150, 'd149', False))
     check('pages: asked by their number at the address in Settings, 100 a page, not where "next" points',
           [(p, q) for p, q, _ in server.asked], [('/api/v1/monitoring/device/', {'page': '1', 'page_size': '100'}),
                                                  ('/api/v1/monitoring/device/', {'page': '2', 'page_size': '100'})])
-    check('pages: more pages than a read takes', raised(api.pages, 'api/v1/monitoring/device/', limit=1), ('large', 200))
+    server.asked.clear()
+    found, count, cut = api.pages('api/v1/monitoring/device/', limit=1)
+    check('pages: more pages than the bound - the list stops there, said as cut, not failed', (len(found), count, cut, len(server.asked)),
+          (100, 150, True, 1))
     server.answer('/api/v1/x/', {'count': 1, 'results': {'not': 'a list'}})
     check('pages: results that are no list', raised(api.pages, 'api/v1/x/'), ('answer', 200))
     server.answer('/api/v1/x/', {'count': 3, 'next': 'more', 'results': []})
-    check('pages: an empty page ends the list even with a next link', api.pages('api/v1/x/'), ([], 3))
+    check('pages: an empty page ends the list even with a next link', api.pages('api/v1/x/'), ([], 3, False))
     check('clean(): control characters out, the size kept', client.clean('a\x00b\nc' + 'x' * 300, 10), 'a b cxxxxx')
 
 
@@ -500,6 +504,38 @@ def status_tests(server, trusted, work):
     server.standard()
     server.answer('/api/v1/monitoring/wifi-session/', {'detail': 'boom'}, code=500)
     check('the sessions failing: the read fails, nothing half kept', raised(status.read_server, conf, bundle=trusted), ('http', 500))
+
+    # long lists kept to their bound and said, not failed; a session read twice across two pages counted once
+    server.standard()
+    sample = fixture('wifi-session.json')['results'][0]
+    opened = [dict(sample, id='5e5e0000-%04d-4c00-8000-000000000000' % i) for i in range(150)]
+
+    def moving(path, query):
+        # newest first, and one opens between page 1 and page 2: page 2 begins with page 1's last
+        page = int(query.get('page', '1'))
+        size = int(query.get('page_size', '10'))
+        rows = opened if page == 1 else [dict(sample, id='5e5e0000-ffff-4c00-8000-000000000000')] + opened
+        return (200, {}, {'count': len(rows), 'results': rows[(page - 1) * size:page * size],
+                          'next': 'more' if page * size < len(rows) else None}, 0)
+    server.routes['/api/v1/monitoring/wifi-session/'] = moving
+    found = status.read_server(conf, bundle=trusted)
+    ids = [c['id'] for c in found['clients']]
+    check('a session opened between two pages: each kept once, by its id', (len(ids), len(set(ids)), found['truncated']),
+          (150, 150, False))
+    kept_most = (status.MAX_POINTS, status.MAX_CLIENTS)
+    status.MAX_CLIENTS = 100
+    server.asked.clear()
+    found = status.read_server(conf, bundle=trusted)
+    check('more open sessions than are kept: the read works, the first kept, truncated said - the access points\' list whole',
+          (len(found['clients']), found['truncated'], found['points_truncated'],
+           len([1 for p, _, _ in server.asked if p.endswith('wifi-session/')])), (100, True, False, 1))
+    status.MAX_POINTS = 3
+    found = status.read_server(conf, bundle=trusted)
+    check('more access points than are kept: 3 kept, truncated, and the access points\' own mark, which RADIUS heeds',
+          (len(found['points']), found['truncated'], found['points_truncated']), (3, True, True))
+    status.MAX_POINTS, status.MAX_CLIENTS = kept_most
+    check('the bounds as pages of 100: 50 for the access points, 200 for the clients',
+          (status.pages_for(status.MAX_POINTS), status.pages_for(status.MAX_CLIENTS), status.pages_for(101)), (50, 200, 2))
 
     # the state, the lock and the RADIUS step, in a directory of the tests'
     state_dir = os.path.join(work, 'db')

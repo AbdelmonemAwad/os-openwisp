@@ -39,7 +39,8 @@ BUNDLE = '/usr/local/etc/ssl/cert.pem'
 AGENT = 'os-openwisp'
 
 # The largest page OpenWISP gives (openwisp-utils' API_MAX_PAGE_SIZE, 100), and how far a read goes:
-# 50 pages of 100 a list, and no answer longer than 8 MiB.
+# 50 pages of 100 a list unless the caller names its own bound - a list stops there, said as cut short,
+# rather than failing - and no answer longer than 8 MiB.
 PAGE_SIZE = 100
 MAX_PAGES = 50
 MAX_BODY = 8 * 1024 * 1024
@@ -257,7 +258,8 @@ class Client:
         return ReadError('http', detail or 'HTTP %d' % status, status)
 
     def pages(self, path, query=None, limit=MAX_PAGES):
-        """Every item of a paged list, and the count the server gave: ([item, ...], count)."""
+        """The items of a paged list, at most `limit` pages of them, the count the server gave, and
+        whether the list went on past the bound: ([item, ...], count, cut)."""
         items = []
         count = None
         page = 1
@@ -271,7 +273,7 @@ class Client:
                 count = data['count']
             items.extend(x for x in data['results'] if isinstance(x, dict))
             if not data.get('next') or not data['results']:
-                return items, count
+                return items, count, False
+            if page >= limit:
+                return items, count, True
             page += 1
-            if page > limit:
-                raise ReadError('large', 'more than %d pages of %d' % (limit, PAGE_SIZE), 200)
