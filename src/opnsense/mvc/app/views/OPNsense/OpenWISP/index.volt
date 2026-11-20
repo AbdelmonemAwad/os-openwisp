@@ -96,6 +96,7 @@
             'large': "{{ lang._('Server\'s answer is larger than a read takes:') }}",
             'deadline': "{{ lang._('Read took longer than 40 seconds.') }}",
             'state': "{{ lang._('What was read could not be kept:') }}",
+            'config': "{{ lang._('This firewall\'s configuration could not be read; try again.') }}",
             'unreadable': "{{ lang._('No answer could be read.') }}"
         };
 

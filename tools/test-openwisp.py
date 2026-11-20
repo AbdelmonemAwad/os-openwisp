@@ -729,6 +729,9 @@ def status_tests(server, trusted, work):
     for command in ('read', 'refresh'):
         check('config.xml not read, %s: the kept answer and the RADIUS clients left as they are' % command,
               (status.run(unread, command), os.path.exists(status.STATE), radius_calls()), (True, True, []))
+    got = status.page(unread, status.load(status.STATE), status.load(status.RADIUS_STATE))
+    check('config.xml not read: the page says so - not "off" while the plugin may be on and reading',
+          (got['state'], got['error'], got['points']), ('unreadable', {'code': 'config', 'detail': '', 'status': None}, []))
 
     # off: the answer goes, the RADIUS clients come out while there are any
     reset_calls()
@@ -874,8 +877,8 @@ def status_tests(server, trusted, work):
           (0, True))
     done = subprocess.run([sys.executable, os.path.join(SCRIPTS, 'status.py'), 'status'], capture_output=True, text=True, env=env)
     answer = json.loads(done.stdout)
-    check('status.py status on a machine with no config.xml: off, exit 0', (done.returncode, answer['state'], answer['enabled']),
-          (0, 'off', False))
+    check('status.py status on a machine with no config.xml: the configuration not read said, exit 0',
+          (done.returncode, answer['state'], answer['error']['code'], answer['enabled']), (0, 'unreadable', 'config', False))
 
     # radius.php giving no answer: said, kept, and not tried again each minute
     broken = os.path.join(work, 'radius-broken')

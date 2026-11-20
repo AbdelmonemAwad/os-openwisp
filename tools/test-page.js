@@ -432,6 +432,9 @@ status(Object.assign({}, base, {state: 'failing', error: {code: 'http', detail: 
 check('an error with markup: written as text', element('ow-cards').children[0].children[3].inner,
     'Server answered with an error: a&lt;img src=x onerror=alert(1)&gt;');
 
+status({state: 'unreadable', enabled: false, read: false, error: {code: 'config', detail: '', status: null}});
+check('this firewall\'s configuration not read: one red card that says so, not "off"', cards().map(c => [c.cls, c.value, c.sub]),
+    [['bad', 'Its status could not be read.', 'This firewall\'s configuration could not be read; try again.']]);
 status({state: 'unreadable', error: {code: 'unreadable', detail: 'No answer could be read.'}});
 check('an answer that cannot be read: one red card, its words, the lines hidden', [cards().map(c => [c.cls, c.value, c.sub]),
     shown('ow-read'), shown('ow-radius')], [[['bad', 'Its status could not be read.', 'No answer could be read.']], null, null]);

@@ -525,7 +525,8 @@ def radius(mode, mark='', lock=None, local='', force=False):
 
 def page(conf, state, kept, at=None):
     """The page's answer: the server's state, the kept answer where it is this server's, and the RADIUS
-    clients as radius.php last left them."""
+    clients as radius.php last left them. config.xml not read (settings.py read it twice) is said as
+    such: its defaults would read as "off" while the plugin may be on and reading."""
     at = now() if at is None else at
     if state is not None and state.get('server') != conf['url']:
         state = None
@@ -535,7 +536,10 @@ def page(conf, state, kept, at=None):
         'organizations_error': None, 'truncated': False, 'points': [], 'clients': [],
         'counts': counts([], [], False),
     }
-    if conf['enabled']:
+    if not conf['read']:
+        out['state'] = 'unreadable'
+        out['error'] = {'code': 'config', 'detail': '', 'status': None}
+    elif conf['enabled']:
         if not settings.usable(conf):
             out['state'] = 'unset'
         elif state is None:

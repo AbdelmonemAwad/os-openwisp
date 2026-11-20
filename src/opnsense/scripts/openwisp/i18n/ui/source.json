@@ -87,6 +87,7 @@
  "TLS connection failed:",
  "Test connection",
  "The server's last answer would take out %s of them, more than half: none is taken out until Apply.",
+ "This firewall's configuration could not be read; try again.",
  "Timeout (seconds)",
  "Token as the server gives it: 8 to 512 letters, digits or signs, no space.",
  "Vendor",
