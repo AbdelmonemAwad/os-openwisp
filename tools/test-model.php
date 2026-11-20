@@ -202,9 +202,10 @@ namespace {
     same(array_map(function ($t) use ($secret_mask) {
         return preg_match($secret_mask, $t) === 1;
     }, ['shared-one-here', 'eight888', 'seven77', str_repeat('x', 128), str_repeat('x', 129), 'has space', 'has"quote', 'back\\slash',
-        "new\nline", 'all!#$%&()*+,-./:;<=>?@[]^_`{|}~ok']),
-         [true, true, false, true, false, false, false, false, false, true],
-         'the secret mask: printable, no space, double quote or backslash - what clients.conf takes between quotes - 8 to 128');
+        "new\nline", 'all!#%&()*+,-./:;<=>?@[]^_`{|}~ok', 'has$dollar', '${confdir}x']),
+         [true, true, false, true, false, false, false, false, false, true, false, false],
+         'the secret mask: printable, no space, double quote, dollar sign or backslash - what clients.conf takes between quotes, '
+         . 'nothing FreeRADIUS reads as a ${...} reference - 8 to 128');
     same([type_of($xml, 'url'), type_of($xml, 'token'), type_of($xml, 'radius_secret'), type_of($xml, 'radius_address')],
          ['TextField', 'UpdateOnlyTextField', 'UpdateOnlyTextField', 'OptionField'], 'the token and the secret: never shown (UpdateOnlyTextField)');
     $list_mask = element($xml, 'general/radius_clients/Mask');

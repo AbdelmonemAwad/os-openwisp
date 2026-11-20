@@ -51,11 +51,13 @@
             </radius>
             <!-- The secret the access points share with FreeRADIUS, as the server's template gives it
                  to them: printable, no space, quote or backslash - os-freeradius writes it into
-                 clients.conf between quotes as it is - 8 to 128 characters. Never shown. -->
+                 clients.conf between quotes as it is - and no dollar sign, which FreeRADIUS reads as
+                 the start of a ${...} reference in a quoted value when it loads its configuration;
+                 8 to 128 characters. Never shown. -->
             <radius_secret type="UpdateOnlyTextField">
                 <Required>N</Required>
-                <Mask>/^[\x21\x23-\x5b\x5d-\x7e]{8,128}$/</Mask>
-                <ValidationMessage>A secret of 8 to 128 characters: letters, digits and signs, without a space, a double quote or a backslash.</ValidationMessage>
+                <Mask>/^[\x21\x23\x25-\x5b\x5d-\x7e]{8,128}$/</Mask>
+                <ValidationMessage>A secret of 8 to 128 characters: letters, digits and signs, without a space, a double quote, a dollar sign or a backslash.</ValidationMessage>
             </radius_secret>
             <!-- Which of an access point's addresses its client is given (settings.py ADDRESSES). -->
             <radius_address type="OptionField">

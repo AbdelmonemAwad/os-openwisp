@@ -37,7 +37,7 @@
         <id>openwisp.general.radius_secret</id>
         <label>RADIUS secret</label>
         <type>password</type>
-        <help>Secret the access points share with FreeRADIUS - the one the server's template gives them for this firewall: 8 to 128 characters, without a space, a double quote or a backslash. Never shown: left empty at a save, the one saved stays.</help>
+        <help>Secret the access points share with FreeRADIUS - the one the server's template gives them for this firewall: 8 to 128 characters, without a space, a double quote, a dollar sign or a backslash, which FreeRADIUS's configuration cannot hold as they are. Never shown: left empty at a save, the one saved stays.</help>
     </field>
     <field>
         <id>openwisp.general.radius_address</id>
