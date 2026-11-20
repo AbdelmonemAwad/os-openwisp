@@ -748,13 +748,28 @@ def status_tests(server, trusted, work):
     status.RADIUS = late
     kept_wait = status.RADIUS_WAIT
     status.RADIUS_WAIT = 0.3
-    got = status.radius('sync', 'x')
+
+    def lock_free():
+        probe = open(status.LOCK, 'a')
+        try:
+            fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+        finally:
+            probe.close()
+    lock = status.Lock(0)
+    with lock:
+        got = status.radius('sync', 'x', lock=lock)
     status.RADIUS_WAIT = kept_wait
     status.RADIUS = stand_in
     check('radius.php late: said as failed, not waited for', (got['status'], 'did not answer within' in got['error'],
                                                               os.path.exists(marker)), ('failed', True, False))
+    server.asked.clear()
+    check('radius.php late: the lock still held by it once status.py let go - the next read does nothing',
+          (lock_free(), status.run(conf, 'read'), server.asked), (False, False, []))
     time.sleep(2)
-    check('radius.php late: not killed, it ended on its own', os.path.exists(marker), True)
+    check('radius.php late: not killed, it ended on its own, and the lock with it', (os.path.exists(marker), lock_free()), (True, True))
 
     # a server that sends its answer a byte at a time: a read and Test cut at BOUND, the last answer kept
     server.standard()

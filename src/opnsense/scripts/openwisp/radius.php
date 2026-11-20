@@ -14,6 +14,11 @@
  * FreeRADIUS is put in step as os-freeradius's own Apply does it: stopped, its configuration written
  * again, started where it is on. The answer is kept in /var/db/os-openwisp/radius.json for the page.
  *
+ * Two writers: the configuration is locked before the models are read, as OPNsense's own API does
+ * before a change (ApiMutableModelControllerBase::setAction()), so a save in the GUI meanwhile is
+ * neither lost nor losing this one; and status.py hands it the plugin's lock, which it holds until it
+ * ends, so a late radius.php is never joined by a second.
+ *
  *   radius.php sync [--fingerprint X]   the access points of state.json made the plugin's clients
  *   radius.php off                      the plugin's clients taken out
  */
@@ -61,6 +66,8 @@ if (!class_exists('OPNsense\Freeradius\Client')) {
     done($result);
 }
 $result['installed'] = true;
+/* locked before the models read it; Config::save() lets it go, or the end of this run */
+Config::getInstance()->lock();
 $model = new \OPNsense\Freeradius\Client();
 $general = class_exists('OPNsense\Freeradius\General') ? new \OPNsense\Freeradius\General() : null;
 $result['freeradius_on'] = $general !== null && (string)$general->enabled === '1';

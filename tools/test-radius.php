@@ -219,7 +219,8 @@ namespace OPNsense\Core {
     class Config {
         private static $one = null;
         public static function getInstance() { return self::$one ?: (self::$one = new Config()); }
-        public function save() { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $w["clients"] = $GLOBALS["serialized"]; $w["saves"]++; file_put_contents(getenv("OPENWISP_WORLD"), json_encode($w)); }
+        public function lock() { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $w["events"][] = "lock"; file_put_contents(getenv("OPENWISP_WORLD"), json_encode($w)); return $this; }
+        public function save() { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $w["clients"] = $GLOBALS["serialized"]; $w["saves"]++; $w["events"][] = "save"; file_put_contents(getenv("OPENWISP_WORLD"), json_encode($w)); }
     }
     class Backend {
         public function configdRun($event) { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $w["configd"][] = $event; file_put_contents(getenv("OPENWISP_WORLD"), json_encode($w)); return "OK"; }
@@ -237,7 +238,7 @@ namespace OPNsense\Freeradius {
         class I { public $items = []; private $n = 1; public function iterateItems() { foreach ($this->items as $k => $v) { yield $k => $v; } } public function Add() { $u = "added-" . $this->n++; $this->items[$u] = new F([]); return $this->items[$u]; } public function del($u) { unset($this->items[$u]); } }
         class Client {
             public $clients;
-            public function __construct() { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $this->clients = (object)["client" => new I()]; foreach ($w["clients"] as $u => $f) { $this->clients->client->items[$u] = new F($f); } }
+            public function __construct() { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $this->clients = (object)["client" => new I()]; foreach ($w["clients"] as $u => $f) { $this->clients->client->items[$u] = new F($f); } $w["events"][] = "read"; file_put_contents(getenv("OPENWISP_WORLD"), json_encode($w)); }
             public function performValidation() { $w = json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); $out = []; foreach ($w["refuse"] as $m) { $out[] = new Msg($m); } return $out; }
             public function serializeToConfig() { $out = []; foreach ($this->clients->client->items as $u => $n) { $out[$u] = $n->fields; } $GLOBALS["serialized"] = $out; }
         }
@@ -252,7 +253,7 @@ namespace OPNsense\Freeradius {
         global $world;
         $base = ['installed' => true, 'freeradius_on' => true, 'secret' => 'shared-one-here', 'address' => 'last_ip', 'refuse' => [],
                  'clients' => ['u-owner' => ['enabled' => '1', 'name' => 'switches', 'secret' => 'owners-own', 'ip' => '192.0.2.128/25',
-                                             'require_ma' => '0']], 'configd' => [], 'saves' => 0];
+                                             'require_ma' => '0']], 'configd' => [], 'saves' => 0, 'events' => []];
         file_put_contents($world, json_encode(array_merge($base, $changes)));
     }
 
@@ -285,6 +286,7 @@ namespace OPNsense\Freeradius {
          'radius.php sync: ok, the fingerprint kept, four clients');
     same([$w['saves'], $w['configd']], [1, ['freeradius stop', 'template reload OPNsense/Freeradius', 'freeradius start']],
          'radius.php sync: saved once, FreeRADIUS put in step as its own Apply does');
+    same($w['events'], ['lock', 'read', 'save'], 'radius.php: the configuration locked before the model is read, as OPNsense\'s API does, then saved');
     same(array_values(array_map(function ($c) {
         return [$c['name'], $c['ip'], $c['secret']];
     }, $w['clients'])), [['switches', '192.0.2.128/25', 'owners-own'], ['openwisp-ap-hall', '192.0.2.31', 'shared-one-here'],

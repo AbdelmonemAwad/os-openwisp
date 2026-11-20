@@ -401,6 +401,11 @@ class Lock:
         self.handle.close()
         return False
 
+    def fileno(self):
+        """The lock's descriptor, for radius.php to hold too: a flock belongs to the open file, so it is
+        held until the last of the two that have it closes it."""
+        return self.handle.fileno()
+
 
 # --- RADIUS: radius.php, when its answer would change --------------------------------------------------
 
@@ -437,19 +442,22 @@ def off_due(kept, at):
     return not (kept.get('status') == 'failed' and kept.get('mode') == 'off' and 0 <= at - last < RESAY)
 
 
-def radius(mode, mark=''):
+def radius(mode, mark='', lock=None):
     """radius.php's answer - mode 'sync': the access points of the kept answer made the plugin's
     clients; 'off': the plugin's clients taken out - or the error that kept it from giving one. Nothing
-    secret is passed: it reads the secret from the plugin's settings, the access points from the state."""
+    secret is passed: it reads the secret from the plugin's settings, the access points from the state.
+    It is given the plugin's lock (`lock`, the Lock held), so a radius.php that is late still holds it
+    when this ends: no read, Apply or removal starts a second writer of config.xml beside it."""
     command = [RADIUS, mode] + (['--fingerprint', mark] if mark else [])
     found = None
     try:
-        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 pass_fds=(lock.fileno(),) if lock is not None else ())
         try:
             out, err = child.communicate(timeout=RADIUS_WAIT)
         except subprocess.TimeoutExpired:
             # Not killed: it may be saving the configuration, which is not to be cut in the middle. It
-            # ends on its own and keeps its answer; this one says it was late.
+            # ends on its own, keeps its answer and holds the lock until then; this one says it was late.
             detail = 'radius.php did not answer within %d s; it is left to end on its own' % RADIUS_WAIT
         else:
             lines = (out or '').strip().splitlines()
@@ -587,9 +595,10 @@ def run(conf, command):
     are taken out where it has any; so at the removal, whatever Settings says. On, a read; then
     radius.php where it is due - at every Apply, which may have changed the secret. An Apply that waited
     for the lock in vain leaves APPLY, and the next read is that Apply; after the removal's, REMOVING
-    stops every read. Returns whether it had the lock."""
+    stops every read. radius.php holds the lock with it. Returns whether it had the lock."""
     apply = command == 'refresh'
-    with Lock({'read': 0, 'refresh': WAIT_APPLY}.get(command, WAIT_REMOVE)) as mine:
+    lock = Lock({'read': 0, 'refresh': WAIT_APPLY}.get(command, WAIT_REMOVE))
+    with lock as mine:
         if not mine:
             if apply:
                 mark(APPLY)
@@ -608,14 +617,14 @@ def run(conf, command):
         if command == 'remove' or not settings.usable(conf):
             forget(STATE)
             if command != 'read' or off_due(kept, now()):
-                radius('off')
+                radius('off', lock=lock)
             return True
         state = read(conf)
         if conf['radius']:
             if apply or radius_due(conf, state, kept, now()):
-                radius('sync', radius_fingerprint(conf, state))
+                radius('sync', radius_fingerprint(conf, state), lock=lock)
         elif apply or off_due(kept, now()):
-            radius('off')
+            radius('off', lock=lock)
         return True
 
 
