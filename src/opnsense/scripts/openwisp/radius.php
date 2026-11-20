@@ -43,7 +43,7 @@ $base = getenv('OPENWISP_STATE_DIR') ?: '/var/db/os-openwisp';
 define('STATE', $base . '/state.json');
 define('KEPT', $base . '/radius.json');
 
-/* the answer printed and kept for the page, written whole beside itself and renamed: 0640, root's */
+/* the answer printed and kept for the page, written whole beside itself and renamed: 0600, root's alone */
 function done($result)
 {
     $text = json_encode($result);
@@ -51,7 +51,7 @@ function done($result)
         @mkdir(dirname(KEPT), 0750, true);
     }
     if (@file_put_contents(KEPT . '.new', $text . "\n") !== false) {
-        @chmod(KEPT . '.new', 0640);
+        @chmod(KEPT . '.new', 0600);
         @rename(KEPT . '.new', KEPT);
     }
     echo $text . "\n";

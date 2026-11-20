@@ -604,8 +604,8 @@ def status_tests(server, trusted, work):
     check('the kept answer: ok, this server\'s, its time, the access points and clients',
           (kept['ok'], kept['server'], kept['at'] == kept['tried'], len(kept['points']), len(kept['clients']), kept['error']),
           (True, server.base(), True, 4, 3, None))
-    check('the kept answer: 0640, root\'s alone; no key in it', (oct(os.stat(status.STATE).st_mode & 0o777),
-                                                             [k for k in keys if k in open(status.STATE).read()]), ('0o640', []))
+    check('the kept answer: 0600, root\'s alone; no key in it', (oct(os.stat(status.STATE).st_mode & 0o777),
+                                                             [k for k in keys if k in open(status.STATE).read()]), ('0o600', []))
     check('RADIUS clients on, a first read: radius.php sync', radius_calls(), ['sync'])
     args = radius_args()
     check('the two digests passed - the read\'s answer and this side - and no --force from cron',

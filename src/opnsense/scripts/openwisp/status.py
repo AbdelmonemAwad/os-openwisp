@@ -308,13 +308,14 @@ def load(path):
 
 
 def keep(path, data):
-    """Written whole beside itself, then renamed into place: a reader never sees half of it. 0640."""
+    """Written whole beside itself, then renamed into place: a reader never sees half of it. 0600,
+    root's alone - the clients' MAC addresses are in it - its directory 0750, as the standard has it."""
     os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
     temporary = path + '.new'
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w', encoding='utf-8') as handle:
         json.dump(data, handle, separators=(',', ':'))
-    os.chmod(temporary, 0o640)
+    os.chmod(temporary, 0o600)
     os.replace(temporary, path)
 
 

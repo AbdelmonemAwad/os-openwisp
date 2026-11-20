@@ -410,7 +410,7 @@ namespace OPNsense\Freeradius {
          'radius.php sync: each access point\'s state for the page (203.0.113.1 is not this machine\'s)');
     check(strpos($text, 'shared-one-here') === false && strpos(file_get_contents($tmp . '/db/radius.json'), 'shared-one-here') === false,
           'radius.php: the secret in no answer and nothing kept');
-    same(decoct(fileperms($tmp . '/db/radius.json') & 0777), '640', 'radius.php: its answer 0640');
+    same(decoct(fileperms($tmp . '/db/radius.json') & 0777), '600', 'radius.php: its answer 0600, root\'s alone');
 
     $w['configd'] = [];
     put_world($w);
