@@ -25,10 +25,13 @@
     /* KIT-CSS-END */
     .ow-lines { padding: 0 0 10px; }
     .ow-lines > div { margin-top: 2px; }
-    .ow-note { padding: 10px 15px; }
+    .ow-note { padding: 0 15px 10px; }
     .ow-test { padding: 0 15px 15px; }
     .ow-test span { margin-inline-start: 10px; }
     .ow-test-note { margin-top: 6px; font-size: 12px; }
+    /* each tab's one line of context; the full help switch at the end of the line */
+    .ow-bar { padding: 10px 15px; }
+    .ow-bar .pull-right > * { margin-inline-start: 6px; }
 </style>
 
 <script>
@@ -161,12 +164,13 @@
             }
         }
 
-        /* the RADIUS line, plain text: what is on, and what the last putting in order found; and whether it
-           is a warning */
+        /* the RADIUS line, plain text: what is on, and what the last putting in order found; whether it is a
+           warning; and whether it is an explanation - what RADIUS clients would do while it is off - shown
+           with full help */
         function radius_line(data) {
             const r = data.radius || {};
             if (!r.enabled) {
-                return [false, plain("{{ lang._('RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.') }}")];
+                return [false, plain("{{ lang._('RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.') }}"), true];
             }
             if (r.installed === false) {
                 return [true, plain("{{ lang._('RADIUS clients is on, but os-freeradius is not installed, so no access point is made a client: it is in System: Firmware: Plugins.') }}")];
@@ -216,9 +220,11 @@
             if (!data || !data.state || data.state === 'unreadable') {
                 $cards.append(card('bad', 'fa-server', "{{ lang._('Server') }}", "{{ lang._('Its status could not be read.') }}",
                     data && data.error ? failure(data.error) : ''));
-                $.each(['#ow-busy', '#ow-read', '#ow-stale', '#ow-orgs', '#ow-truncated', '#ow-radius', '#ow-noclients'], function (i, id) {
+                $.each(['#ow-busy', '#ow-read', '#ow-stale', '#ow-orgs', '#ow-truncated', '#ow-radius', '#ow-noclients',
+                    '#ow-points-empty', '#ow-clients-empty'], function (i, id) {
                     line(id, '');
                 });
+                $('#ow-radius-help').toggle(false);
                 return;
             }
             const state = states[data.state] || states.failing;
@@ -259,10 +265,23 @@
             line('#ow-truncated', has && data.truncated ?
                 plain("{{ lang._('More than this page keeps: the first 5,000 access points and 20,000 clients are shown.') }}") : '');
             const r = radius_line(data);
-            line('#ow-radius', r[1]);
+            line('#ow-radius', r[2] ? '' : r[1]);
             $('#ow-radius').toggleClass('text-warning', r[0]);
+            $('#ow-radius-help-text').text(r[2] ? r[1] : '');
+            $('#ow-radius-help').toggle(!!r[2]);
             line('#ow-noclients', has && data.monitoring === false ?
                 plain("{{ lang._('Server has no monitoring module: it reports no health and no clients.') }}") : '');
+
+            /* an empty grid says why and what to do: off, not set, or nothing read yet, comes first. The
+               grids list what the last read kept, and the status counts the same read; neither grid is
+               edited here. Without a monitoring module the Clients tab's own line says why. */
+            const why = data.state === 'off' ? "{{ lang._('OpenWISP is off: turn it on in Settings.') }}" :
+                (data.state === 'unset' ? "{{ lang._('No server or no token is set: fill in Server and API token in Settings, then Apply.') }}" :
+                    (!has ? (data.state === 'failing' ? "{{ lang._('Nothing read yet: the server does not answer, as the Server card says.') }}" :
+                        "{{ lang._('Nothing read yet: the first read comes within a minute.') }}") : ''));
+            line('#ow-points-empty', !c.points ? plain(why || "{{ lang._('No access point yet: the server lists none that this account can see.') }}") : '');
+            line('#ow-clients-empty', !c.clients && (why || data.monitoring !== false) ?
+                plain(why || "{{ lang._('No client is on the access points now.') }}") : '');
         }
 
         let first = true;
@@ -421,13 +440,15 @@
 <div class="xgs-cards xgs-top" id="ow-cards"></div>
 <div class="text-muted clearfix ow-lines">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
-    <div>{{ lang._('Read only: the server\'s REST API is asked, and nothing on the server is changed. Health and clients are as the server last learned them from its checks and from its agent on each access point.') }}</div>
+    {# explanations of the page: shown with full help; the RADIUS one only while RADIUS clients is off #}
+    <div class="hidden" data-for="help_for_page">{{ lang._('Read only: the server\'s REST API is asked, and nothing on the server is changed. Health and clients are as the server last learned them from its checks and from its agent on each access point.') }}</div>
     <div id="ow-busy" class="text-warning" style="display: none;"></div>
     <div id="ow-read" style="display: none;"></div>
     <div id="ow-stale" class="text-warning" style="display: none;"></div>
     <div id="ow-orgs" class="text-warning" style="display: none;"></div>
     <div id="ow-truncated" class="text-warning" style="display: none;"></div>
     <div id="ow-radius" style="display: none;"></div>
+    <div id="ow-radius-help" style="display: none;"><div id="ow-radius-help-text" class="hidden" data-for="help_for_page"></div></div>
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
@@ -438,19 +459,25 @@
 
 <div class="tab-content content-box">
     <div id="points" class="tab-pane active">
+        <div class="ow-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_points"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('Each access point the OpenWISP server manages, as it was last read.') }}</span>
+        </div>
         <table id="grid-points" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
                     <th data-column-id="id" data-type="string" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
                     <th data-column-id="name" data-formatter="text" data-type="string">{{ lang._('Name') }}</th>
-                    <th data-column-id="organization" data-formatter="text" data-type="string">{{ lang._('Organization') }}</th>
+                    <th data-column-id="organization" data-formatter="text" data-type="string" data-visible="false">{{ lang._('Organization') }}</th>
                     <th data-column-id="health" data-formatter="health" data-type="string" data-width="8em">{{ lang._('Health') }}</th>
                     <th data-column-id="config" data-formatter="config" data-type="string" data-width="9em">{{ lang._('Configuration') }}</th>
                     <th data-column-id="clients" data-formatter="count" data-type="numeric" data-width="6em">{{ lang._('Clients') }}</th>
                     <th data-column-id="last_ip" data-formatter="text" data-type="string">{{ lang._('Last address') }}</th>
                     <th data-column-id="management_ip" data-formatter="text" data-type="string" data-visible="false">{{ lang._('Management address') }}</th>
                     <th data-column-id="model" data-formatter="text" data-type="string" data-visible="false">{{ lang._('Model') }}</th>
-                    <th data-column-id="os" data-formatter="text" data-type="string">{{ lang._('Firmware') }}</th>
+                    <th data-column-id="os" data-formatter="text" data-type="string" data-visible="false">{{ lang._('Firmware') }}</th>
                     <th data-column-id="mac" data-formatter="text" data-type="string" data-visible="false">{{ lang._('MAC address') }}</th>
                     <th data-column-id="radius" data-formatter="radius" data-type="string" data-sortable="false">{{ lang._('RADIUS') }}</th>
                 </tr>
@@ -458,8 +485,15 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
+        <div id="ow-points-empty" class="text-muted ow-note" style="display: none;"></div>
     </div>
     <div id="clients" class="tab-pane">
+        <div class="ow-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_clients"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('Each client on the access points, as the server last learned it.') }}</span>
+        </div>
         <div id="ow-noclients" class="text-muted ow-note" style="display: none;"></div>
         <table id="grid-clients" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
@@ -478,13 +512,14 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
+        <div id="ow-clients-empty" class="text-muted ow-note" style="display: none;"></div>
     </div>
     <div id="settings" class="tab-pane">
         {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general', 'apply_btn_id': 'applyAct']) }}
         <div class="ow-test">
             <button id="testAct" class="btn btn-default" type="button"><i id="ow-test-progress"></i> {{ lang._('Test connection') }}</button>
             <span id="ow-test-result" style="display: none;"></span>
-            <div class="text-muted ow-test-note">{{ lang._('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute. Enable and RADIUS clients are put in force by Apply.') }}</div>
+            <div class="hidden text-muted ow-test-note" data-for="help_for_settings">{{ lang._('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute. Enable and RADIUS clients are put in force by Apply.') }}</div>
         </div>
     </div>
 </div>

@@ -17,7 +17,9 @@
  * firewall's configuration not read; the page opening on Settings when off; the grids - their search
  * endpoints and every formatter, markup in a value written as text; Apply, saved first then put in force,
  * and the grids read again; Test, the connection alone saved first, its answer said, what it saves said
- * under it; Refresh.
+ * under it, behind full help; Refresh; the line beside each empty grid - off, not set, nothing read yet,
+ * none to list - and the page's standard: each tab's line and full help switch, the explanations behind
+ * it, the columns shown and those in the column chooser.
  *
  *   node tools/test-page.js
  */
@@ -332,10 +334,11 @@ check('connected: four cards - the server green with the read\'s time, the acces
     {cls: '', key: 'Access points', value: '4', sub: '1 healthy'},
     {cls: 'bad', key: 'Problem or critical', value: '2', sub: '1 critical · 1 with a problem'},
     {cls: '', key: 'Clients now', value: '3', sub: 'on 2 access points'}]);
-check('connected: the server read, the RADIUS line; nothing else', [shown('ow-read'), shown('ow-stale'), shown('ow-orgs'),
-    shown('ow-truncated'), shown('ow-radius'), shown('ow-noclients')], ['Read from openwisp.example.com every minute.', null, null, null,
-    'RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.',
-    null]);
+check('connected: the server read; RADIUS off is an explanation, behind full help; nothing else', [shown('ow-read'), shown('ow-stale'),
+    shown('ow-orgs'), shown('ow-truncated'), shown('ow-radius'), shown('ow-noclients'), shown('ow-radius-help') !== null && element('ow-radius-help-text').text],
+    ['Read from openwisp.example.com every minute.', null, null, null, null, null,
+        'RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.']);
+check('connected, access points and clients read: no empty grid\'s line', [shown('ow-points-empty'), shown('ow-clients-empty')], [null, null]);
 check('the page did not open on Settings: it is on', bySelector['a[href="#settings"]'], undefined);
 check('no read under way: no busy line', shown('ow-busy'), null);
 status(Object.assign({}, base, {busy: true}));
@@ -426,8 +429,11 @@ check('RADIUS on, clients kept by the brake: how many and why, amber',
 check('RADIUS on, the owner\'s own openwisp- entries: named, as text, not amber',
     radius({installed: true, at: at, status: 'ok', clients: 2, freeradius_on: true, foreign: ['openwisp-server', 'openwisp-&lt;b&gt;']}),
     ['RADIUS: 2 access points are clients of Services: FreeRADIUS. Your own clients with a name beginning openwisp-, left as they are: openwisp-server, openwisp-<b>.', false]);
-check('RADIUS off: the quiet line, not amber', (status(base), [shown('ow-radius') !== null, element('ow-radius').classes.includes('text-warning')]),
-    [true, false]);
+check('RADIUS off: no quiet line; its explanation shown with full help, not amber',
+    (status(base), [shown('ow-radius'), shown('ow-radius-help') !== null, element('ow-radius').classes.includes('text-warning')]),
+    [null, true, false]);
+check('RADIUS on: its line, and no explanation', (radius({installed: true, at: at, status: 'waiting'}), [shown('ow-radius') !== null,
+    shown('ow-radius-help'), element('ow-radius-help-text').text]), [true, null, '']);
 
 /* what the API gives comes escaped; markup in it is shown, never run */
 status(Object.assign({}, base, {state: 'failing', error: {code: 'http', detail: 'a&lt;img src=x onerror=alert(1)&gt;', status: 500}}));
@@ -504,7 +510,7 @@ check('Test, connected: the counts said, in green, the button usable again', tes
 check('Test: the connection alone saved first - not Enable or RADIUS clients - then the test', asked.map(x => x[0] + ' ' + x[1]),
     ['SAVE /api/openwisp/settings/connection', 'POST /api/openwisp/service/test']);
 check('Test: what it saves and what waits for Apply said under it',
-    /class="text-muted ow-test-note">\{\{ lang\._\('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute\. Enable and RADIUS clients are put in force by Apply\.'\) \}\}</.test(volt),
+    /class="hidden text-muted ow-test-note" data-for="help_for_settings">\{\{ lang\._\('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute\. Enable and RADIUS clients are put in force by Apply\.'\) \}\}</.test(volt),
     true);
 check('Test, no monitoring module, organizations not readable: both said', test({status: 'ok', ok: true, monitoring: false, organizations: null,
     points: 2, clients: null, organizations_error: {code: 'forbidden', detail: '', status: 403}, error: null})[0],
@@ -512,6 +518,51 @@ check('Test, no monitoring module, organizations not readable: both said', test(
 check('Test, the token refused: said in red', test({status: 'ok', ok: false, error: {code: 'token', detail: 'Invalid token.', status: 401}}),
     ['Server refused the token: Invalid token.', ['text-danger'], false]);
 check('Test, no answer: said in red', test(undefined), ['No answer could be read.', ['text-danger'], false]);
+
+/* an empty grid says why, and what to do: off, not set and nothing read come first */
+function empties(data) {
+    status(Object.assign({}, base, data));
+    return [shown('ow-points-empty'), shown('ow-clients-empty')];
+}
+const NONE = {points: 0, clients: 0, with_clients: 0, ok: 0, problem: 0, critical: 0, unknown: 0, deactivated: 0};
+check('empty grids, off: both say it is off and where to turn it on', empties({state: 'off', enabled: false, at: null, counts: NONE}),
+    ['OpenWISP is off: turn it on in Settings.', 'OpenWISP is off: turn it on in Settings.']);
+check('empty grids, not set: both say what to fill in', empties({state: 'unset', at: null, counts: NONE}),
+    ['No server or no token is set: fill in Server and API token in Settings, then Apply.',
+        'No server or no token is set: fill in Server and API token in Settings, then Apply.']);
+check('empty grids, waiting: the first read within a minute', empties({state: 'waiting', at: null, counts: NONE}),
+    ['Nothing read yet: the first read comes within a minute.', 'Nothing read yet: the first read comes within a minute.']);
+check('empty grids, failing with nothing read: the Server card says why', empties({state: 'failing', at: null, counts: NONE,
+    error: {code: 'timeout', detail: '', status: null}}),
+    ['Nothing read yet: the server does not answer, as the Server card says.', 'Nothing read yet: the server does not answer, as the Server card says.']);
+check('empty grids, read: none the account can see; no client now', empties({counts: NONE}),
+    ['No access point yet: the server lists none that this account can see.', 'No client is on the access points now.']);
+check('access points and no client: the Clients line alone', empties({counts: Object.assign({}, base.counts, {clients: 0, with_clients: 0})}),
+    [null, 'No client is on the access points now.']);
+check('no monitoring module: the Clients tab\'s own line says why, no second one', empties({monitoring: false,
+    counts: Object.assign({}, NONE, {points: 2, ok: null})}), [null, null]);
+check('a status that cannot be read: no empty grid\'s line, no RADIUS explanation', (status({state: 'unreadable'}),
+    [shown('ow-points-empty'), shown('ow-clients-empty'), shown('ow-radius-help')]), [null, null, null]);
+
+/* the family's page standard: one line of context on each tab with OPNsense's full help switch, explanations
+   behind full help, about six columns shown and the rest in the column chooser */
+check('the Access points and Clients tabs open with their line and the full help switch', ['points', 'clients'].map(tab =>
+    new RegExp('<div id="' + tab + '"[^>]*>\\s*<div class="ow-bar clearfix">').test(volt) && volt.indexOf('id="show_all_help_' + tab + '"') > 0),
+    [true, true]);
+check('the explanations are behind full help: the read-only one, RADIUS off, Test\'s', [
+    /<div class="hidden" data-for="help_for_page">\{\{ lang\._\('Read only: /.test(volt),
+    /<div id="ow-radius-help" style="display: none;"><div id="ow-radius-help-text" class="hidden" data-for="help_for_page"><\/div><\/div>/.test(volt),
+    /<div class="hidden text-muted ow-test-note" data-for="help_for_settings">/.test(volt)], [true, true, true]);
+function columns(grid) {
+    const table = volt.split('id="' + grid + '"')[1].split('</table>')[0];
+    const all = Array.from(table.matchAll(/<th data-column-id="(\w+)"([^>]*)>/g));
+    return [all.filter(m => m[2].indexOf('data-visible="false"') < 0).map(m => m[1]),
+        all.filter(m => m[2].indexOf('data-visible="false"') >= 0).map(m => m[1])];
+}
+check('Access points: six columns shown, Organization, Firmware and the rest in the column chooser', columns('grid-points'),
+    [['name', 'health', 'config', 'clients', 'last_ip', 'radius'], ['id', 'organization', 'management_ip', 'model', 'os', 'mac']]);
+check('Clients: six columns shown, as before', columns('grid-clients'),
+    [['mac', 'vendor', 'point', 'ssid', 'standard', 'since'], ['id', 'interface', 'organization']]);
 
 /* Refresh: the status and both grids */
 asked.length = 0;
@@ -523,7 +574,8 @@ check('Refresh: the status asked, the grids read again', [asked, element('grid-p
 /* the markup and the script in step: every element the script reaches is on the page - the Apply button
    and its spinner are base_form's, made from apply_btn_id and the form's id */
 const ids = Array.from(new Set((script.match(/\$\('#([\w-]+)'\)/g) || []).map(m => m.slice(4, -2))
-    .concat(['ow-busy', 'ow-read', 'ow-stale', 'ow-orgs', 'ow-truncated', 'ow-radius', 'ow-noclients', 'ow-test-result'])));
+    .concat(['ow-busy', 'ow-read', 'ow-stale', 'ow-orgs', 'ow-truncated', 'ow-radius', 'ow-noclients', 'ow-test-result', 'ow-points-empty',
+        'ow-clients-empty'])));
 check('every element the script reaches is in the markup, or is base_form\'s Apply',
     ids.filter(id => volt.indexOf('id="' + id + '"') < 0), ['applyAct', 'frm_general_progress']);
 check('base_form given that Apply and that form', volt.indexOf("'id': 'frm_general', 'apply_btn_id': 'applyAct'") > 0, true);
