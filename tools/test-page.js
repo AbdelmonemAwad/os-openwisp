@@ -510,7 +510,7 @@ check('Test, connected: the counts said, in green, the button usable again', tes
 check('Test: the connection alone saved first - not Enable or RADIUS clients - then the test', asked.map(x => x[0] + ' ' + x[1]),
     ['SAVE /api/openwisp/settings/connection', 'POST /api/openwisp/service/test']);
 check('Test: what it saves and what waits for Apply said under it',
-    /class="hidden text-muted ow-test-note" data-for="help_for_settings">\{\{ lang\._\('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute\. Enable and RADIUS clients are put in force by Apply\.'\) \}\}</.test(volt),
+    /<div class="text-muted ow-test-note">\{\{ lang\._\('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute\. Enable and RADIUS clients are put in force by Apply\.'\) \}\}</.test(volt),
     true);
 check('Test, no monitoring module, organizations not readable: both said', test({status: 'ok', ok: true, monitoring: false, organizations: null,
     points: 2, clients: null, organizations_error: {code: 'forbidden', detail: '', status: 403}, error: null})[0],
@@ -535,6 +535,8 @@ check('empty grids, waiting: the first read within a minute', empties({state: 'w
 check('empty grids, failing with nothing read: the Server card says why', empties({state: 'failing', at: null, counts: NONE,
     error: {code: 'timeout', detail: '', status: null}}),
     ['Nothing read yet: the server does not answer, as the Server card says.', 'Nothing read yet: the server does not answer, as the Server card says.']);
+check('empty grids, late or connected with nothing read: no reason known, no line', ['late', 'connected'].map(state =>
+    empties({state: state, at: null, counts: NONE})), [[null, null], [null, null]]);
 check('empty grids, read: none the account can see; no client now', empties({counts: NONE}),
     ['No access point yet: the server lists none that this account can see.', 'No client is on the access points now.']);
 check('access points and no client: the Clients line alone', empties({counts: Object.assign({}, base.counts, {clients: 0, with_clients: 0})}),
@@ -549,10 +551,10 @@ check('a status that cannot be read: no empty grid\'s line, no RADIUS explanatio
 check('the Access points and Clients tabs open with their line and the full help switch', ['points', 'clients'].map(tab =>
     new RegExp('<div id="' + tab + '"[^>]*>\\s*<div class="ow-bar clearfix">').test(volt) && volt.indexOf('id="show_all_help_' + tab + '"') > 0),
     [true, true]);
-check('the explanations are behind full help: the read-only one, RADIUS off, Test\'s', [
+check('the explanations are behind full help: the read-only one, RADIUS off; Test\'s note, what it saves, stays shown', [
     /<div class="hidden" data-for="help_for_page">\{\{ lang\._\('Read only: /.test(volt),
     /<div id="ow-radius-help" style="display: none;"><div id="ow-radius-help-text" class="hidden" data-for="help_for_page"><\/div><\/div>/.test(volt),
-    /<div class="hidden text-muted ow-test-note" data-for="help_for_settings">/.test(volt)], [true, true, true]);
+    /<div class="text-muted ow-test-note">/.test(volt)], [true, true, true]);
 function columns(grid) {
     const table = volt.split('id="' + grid + '"')[1].split('</table>')[0];
     const all = Array.from(table.matchAll(/<th data-column-id="(\w+)"([^>]*)>/g));

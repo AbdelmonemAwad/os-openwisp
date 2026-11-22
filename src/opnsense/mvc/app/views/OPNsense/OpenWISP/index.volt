@@ -274,13 +274,14 @@
 
             /* an empty grid says why and what to do: off, not set, or nothing read yet, comes first. The
                grids list what the last read kept, and the status counts the same read; neither grid is
-               edited here. Without a monitoring module the Clients tab's own line says why. */
+               edited here. Without a monitoring module the Clients tab's own line says why. Nothing read in
+               any other state (null): no line, as no reason is known. */
             const why = data.state === 'off' ? "{{ lang._('OpenWISP is off: turn it on in Settings.') }}" :
                 (data.state === 'unset' ? "{{ lang._('No server or no token is set: fill in Server and API token in Settings, then Apply.') }}" :
                     (!has ? (data.state === 'failing' ? "{{ lang._('Nothing read yet: the server does not answer, as the Server card says.') }}" :
-                        "{{ lang._('Nothing read yet: the first read comes within a minute.') }}") : ''));
-            line('#ow-points-empty', !c.points ? plain(why || "{{ lang._('No access point yet: the server lists none that this account can see.') }}") : '');
-            line('#ow-clients-empty', !c.clients && (why || data.monitoring !== false) ?
+                        (data.state === 'waiting' ? "{{ lang._('Nothing read yet: the first read comes within a minute.') }}" : null)) : ''));
+            line('#ow-points-empty', !c.points && why !== null ? plain(why || "{{ lang._('No access point yet: the server lists none that this account can see.') }}") : '');
+            line('#ow-clients-empty', !c.clients && why !== null && (why || data.monitoring !== false) ?
                 plain(why || "{{ lang._('No client is on the access points now.') }}") : '');
         }
 
@@ -519,7 +520,7 @@
         <div class="ow-test">
             <button id="testAct" class="btn btn-default" type="button"><i id="ow-test-progress"></i> {{ lang._('Test connection') }}</button>
             <span id="ow-test-result" style="display: none;"></span>
-            <div class="hidden text-muted ow-test-note" data-for="help_for_settings">{{ lang._('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute. Enable and RADIUS clients are put in force by Apply.') }}</div>
+            <div class="text-muted ow-test-note">{{ lang._('Test saves Server, API token and Timeout, then tries them; while OpenWISP is on, they are read from the next minute. Enable and RADIUS clients are put in force by Apply.') }}</div>
         </div>
     </div>
 </div>
