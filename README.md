@@ -80,10 +80,18 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
   ones only where System: Trust is set to store them, so the server sends its intermediate with its
   certificate - and the address carries the name in the certificate. The check is Python's own default
   for a client, the one requests makes on the same Python: from Python 3.13 it holds OpenSSL's strict
-  checks, so a certificate without
-  an authority key identifier is refused, as requests refuses it - OpenSSL's strict checks concern a
-  chain an authority signed, not a self-signed certificate trusted as it is (from OpenSSL's behaviour
-  as known; both are lab points). docker-openwisp makes a self-signed certificate unless told otherwise.
+  checks, so a certificate an authority signed without an authority key identifier is refused
+  ("Missing Authority Key Identifier"), as requests refuses it. A self-signed certificate imported into
+  System: Trust: Authorities is taken as it is, CA:TRUE or CA:FALSE alike. Both measured on an
+  appliance (OPNsense 26.7, Python 3.13, OpenSSL 3.5).
+- **the name in subjectAltName** - Python reads the name or address from the certificate's
+  subjectAltName alone, never from its subject's CN: a certificate without subjectAltName is refused
+  whatever it names ("Hostname mismatch" or "IP address mismatch" on the page). docker-openwisp's own
+  self-signed certificates, made where no other is given, have `/CN=OpenWISP` and no subjectAltName
+  (its `images/common/utils.sh`): the plugin cannot read a server that uses them. Give the server a
+  certificate whose subjectAltName holds the name or address in Settings - one of an authority, or a
+  self-signed one made with it - and import its root, or the self-signed certificate itself, into
+  System: Trust: Authorities.
 - **nothing taken from the environment** - no proxy, and no redirect followed: the token goes to the
   address in Settings and nowhere else. A firewall that reaches the server only through a proxy cannot
   use it.
@@ -170,8 +178,8 @@ os-freeradius's own Client model.
   defaults, and the monitoring agent on an access point reports every 300 s in its own (their source);
   how long an access point that goes away takes to show here is not measured yet.
 - **view permissions alone** - whether they let an account read all three lists is not measured yet.
-- **a self-signed certificate imported** into System: Trust: Authorities, docker-openwisp's default -
-  not measured yet.
+- **docker-openwisp with a certificate of its own** - not tried against a running server: its own
+  self-signed certificates carry no subjectAltName and are refused (above).
 - **RADIUS clients on a firewall** - not tried with os-freeradius yet: the tests run radius.php with
   stand-ins of its model and of OPNsense; how soon FreeRADIUS answers after its restart, and whether an
   access point's requests carry Message-Authenticator, are not measured yet.
