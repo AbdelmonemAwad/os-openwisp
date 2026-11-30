@@ -1,0 +1,14 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<menu>
+    <!--
+        Where os-xgs-npu is not installed: under Services, beside the services OPNsense runs for the
+        network, as the plan's server is one of the owner's (settled point 13). No order is given.
+        place-menu.sh copies this file, or xgs.xml, to the model's Menu/Menu.xml.
+    -->
+    <Services>
+        <OpenWISP VisibleName="OpenWISP" cssClass="fa fa-wifi fa-fw" url="/ui/openwisp"/>
+    </Services>
+</menu>

@@ -1,0 +1,29 @@
+{
+    "count": 2,
+    "next": null,
+    "previous": null,
+    "results": [
+        {
+            "id": "4f0b4e1c-1111-4c3a-9d5e-0a1b2c3d4e01",
+            "name": "Lab",
+            "is_active": true,
+            "slug": "lab",
+            "description": "",
+            "email": "",
+            "url": "",
+            "created": "2026-11-01T08:00:00.000000Z",
+            "modified": "2026-11-01T08:00:00.000000Z"
+        },
+        {
+            "id": "4f0b4e1c-2222-4c3a-9d5e-0a1b2c3d4e02",
+            "name": "Guests",
+            "is_active": true,
+            "slug": "guests",
+            "description": "",
+            "email": "",
+            "url": "",
+            "created": "2026-11-02T08:00:00.000000Z",
+            "modified": "2026-11-02T08:00:00.000000Z"
+        }
+    ]
+}

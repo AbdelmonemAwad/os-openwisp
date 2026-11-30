@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+
+    A config.xml with what tools/test-openwisp.py reads of it: the plugin's settings as the page saves
+    them (models/OPNsense/OpenWISP/OpenWISP.xml), its list of the clients it made among them, beside
+    os-freeradius's sections: FreeRADIUS on, an entry of the owner's, one of his named as the plugin
+    names its own and switched off, and a client the plugin made. Every address a documentation one;
+    the token is the tests' own.
+-->
+<opnsense>
+  <version>26.7</version>
+  <system>
+    <hostname>fw</hostname>
+    <domain>example.com</domain>
+  </system>
+  <OPNsense>
+    <freeradius>
+      <general version="1.0.0">
+        <enabled>1</enabled>
+      </general>
+      <client version="1.0.3">
+        <clients>
+          <client uuid="0b0b0b0b-0000-4000-8000-000000000001">
+            <enabled>1</enabled>
+            <name>switches</name>
+            <secret>not-the-plugins</secret>
+            <ip>192.0.2.128/25</ip>
+            <require_ma>0</require_ma>
+          </client>
+          <client uuid="0b0b0b0b-0000-4000-8000-000000000002">
+            <enabled>0</enabled>
+            <name>openwisp-server</name>
+            <secret>not-the-plugins-either</secret>
+            <ip>198.51.100.5</ip>
+            <require_ma>0</require_ma>
+          </client>
+          <client uuid="0b0b0b0b-0000-4000-8000-000000000003">
+            <enabled>1</enabled>
+            <name>openwisp-ap-hall</name>
+            <secret>shared-by-the-tests</secret>
+            <ip>198.51.100.21</ip>
+            <require_ma>1</require_ma>
+          </client>
+        </clients>
+      </client>
+    </freeradius>
+    <OpenWISP version="1.0.0">
+      <general>
+        <enabled>1</enabled>
+        <url>https://openwisp.example.com/</url>
+        <token>t0k3n-of-the-tests-0123456789abcdef</token>
+        <timeout>7</timeout>
+        <radius>1</radius>
+        <radius_secret>shared-by-the-tests</radius_secret>
+        <radius_address>management_ip</radius_address>
+        <radius_clients>0b0b0b0b-0000-4000-8000-000000000003</radius_clients>
+      </general>
+    </OpenWISP>
+  </OPNsense>
+</opnsense>

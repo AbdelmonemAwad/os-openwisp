@@ -1,0 +1,50 @@
+#!/bin/sh
+# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+#
+# Run by pkg(8) after the files of os-openwisp are in place, on install and on upgrade alike.
+# tools/make-package.sh inlines it into the package manifest. The first blocks and the registration
+# are what every OPNsense plugin runs; the chmod lines and syntax checks of install/install.sh are
+# not repeated, for the reasons os-netreport's post-install gives. No package is needed beside it:
+# Python and PHP are OPNsense's own. Nothing is asked of any server here: cron reads it each minute
+# where the plugin is on.
+
+if [ -f /usr/local/etc/rc.d/configd ]; then
+	/usr/local/etc/rc.d/configd restart
+fi
+
+install -d -o root -g wheel -m 0750 /var/db/os-openwisp
+# no mark of a removal that did not end (status.py remove), which would stop every read
+rm -f /var/db/os-openwisp/removing
+
+if [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then
+	/usr/local/opnsense/mvc/script/run_migrations.php OPNsense/OpenWISP
+fi
+
+if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
+	/usr/local/opnsense/scripts/firmware/register.php install os-openwisp > /dev/null 2>&1 || true
+fi
+
+if [ -f /usr/local/etc/rc.configure_plugins ]; then
+	echo "Reloading plugin configuration"
+	/usr/local/etc/rc.configure_plugins POST_INSTALL
+fi
+
+# The page's place in the menu: the XGS section where os-xgs-npu is installed, Services where it is
+# not. The menu file is not one of the package's files; place-menu.sh writes it and says which it
+# chose.
+WHERE=
+if [ -x /usr/local/opnsense/scripts/openwisp/place-menu.sh ]; then
+	WHERE=$(/usr/local/opnsense/scripts/openwisp/place-menu.sh) || WHERE=
+fi
+
+# The page as PHP compiled it, so an upgrade is shown at once; and cron, so the read each minute is in it.
+find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_openwisp_*' -delete 2> /dev/null || true
+if [ -f /usr/local/sbin/configctl ]; then
+	/usr/local/sbin/configctl cron restart > /dev/null 2>&1 || true
+fi
+
+case "${WHERE}" in
+xgs)	echo "OpenWISP installed: the page is at XGS > OpenWISP" ;;
+own)	echo "OpenWISP installed: the page is at Services > OpenWISP" ;;
+*)	echo "OpenWISP installed; its menu file was not written: run /usr/local/opnsense/scripts/openwisp/place-menu.sh" ;;
+esac

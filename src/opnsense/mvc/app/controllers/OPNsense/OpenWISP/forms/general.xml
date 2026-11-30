@@ -1,0 +1,48 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<form>
+    <field>
+        <id>openwisp.general.enabled</id>
+        <label>Enable</label>
+        <type>checkbox</type>
+        <help>Read the access points of the OpenWISP server below, their health and their Wi-Fi clients, once a minute, and show them on this page. Off by default; try the settings with Test connection first. The plugin only reads: nothing on the server is changed, and nothing is asked of it while this is off.</help>
+    </field>
+    <field>
+        <id>openwisp.general.url</id>
+        <label>Server</label>
+        <type>text</type>
+        <help>OpenWISP server's address, https only, with the path where OpenWISP is served under one: https://openwisp.example.com. Its certificate is checked against the authorities of System: Trust - the root authority of its chain must be there, imported or made in OPNsense, and the server is to send any intermediate one with its certificate - and against the name in this address, so give the name the certificate carries. OpenWISP 24.11 or later: its lists of devices with their health and of Wi-Fi sessions came with it.</help>
+    </field>
+    <field>
+        <id>openwisp.general.token</id>
+        <label>API token</label>
+        <type>password</type>
+        <help>API token of an account on the server that manages the organizations to show, with permission to view them and nothing more: the plugin only reads. The server gives an account its token at /api/v1/users/token/. Kept in this firewall's configuration, never shown: left empty at a save, the one saved stays.</help>
+    </field>
+    <field>
+        <id>openwisp.general.timeout</id>
+        <label>Timeout (seconds)</label>
+        <type>text</type>
+        <help>Seconds each step of a request to the server may take: 5 by default, 2 to 30. A read gives up after 40 seconds in all, so a server that does not answer never holds the page.</help>
+    </field>
+    <field>
+        <id>openwisp.general.radius</id>
+        <label>RADIUS clients</label>
+        <type>checkbox</type>
+        <help>Make each access point of the server a client (NAS) of Services: FreeRADIUS with the secret below, so the access points the server sets up for WPA-Enterprise can authenticate against this firewall. Needs os-freeradius. The plugin's clients are those it made, named openwisp- and the access point's name, and it adds, changes and removes those alone: a client of yours is never touched, whatever its name; an address one of yours already covers is left to it, and so is an address of this firewall. New clients ask for Message-Authenticator, which every EAP request carries. They follow the server's answer at most once in ten minutes, a change of yours in Services: FreeRADIUS within a minute, and once an hour; a client whose access point the answer no longer has is kept for an hour, and none is taken out when more than half would be - Apply follows the answer as it is. With this off, the plugin off or the plugin removed, its clients are taken out. Each change is a configuration save, and FreeRADIUS is restarted with it.</help>
+    </field>
+    <field>
+        <id>openwisp.general.radius_secret</id>
+        <label>RADIUS secret</label>
+        <type>password</type>
+        <help>Secret the access points share with FreeRADIUS - the one the server's template gives them for this firewall: 8 to 128 characters, without a space, a double quote, a dollar sign or a backslash, which FreeRADIUS's configuration cannot hold as they are. Never shown: left empty at a save, the one saved stays.</help>
+    </field>
+    <field>
+        <id>openwisp.general.radius_address</id>
+        <label>Client address</label>
+        <type>dropdown</type>
+        <help>Which address of each access point its client is given. FreeRADIUS knows a client by the address its requests come from, so choose the one the access points send from to this firewall. Last address: where the server last saw each one - its own address where the server reaches the access points without NAT. Management address: the one the server reaches each one by. Where the access points reach the server through this firewall's NAT, the last address the server sees is this firewall's own, which the plugin leaves out.</help>
+    </field>
+</form>
