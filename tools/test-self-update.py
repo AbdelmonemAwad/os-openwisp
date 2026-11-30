@@ -333,7 +333,11 @@ for name, page, want in (
         ('a 404, no redirect: it cannot be told, said as before', (404, None), NOT_SIGNED),
         ('a 200, no redirect: it cannot be told, said as before', (200, None), NOT_SIGNED),
         ('no answer, the connection closed - GitHub not answering: said as before', GitHubLike.DROP,
-         NOT_SIGNED)):
+         NOT_SIGNED),
+        ("a redirect to another repository's latest release, as a renamed one's: not told, said as before",
+         (301, 'http://127.0.0.1:%d/AbdelmonemAwad/os-renamed/releases/latest' % server.server_address[1]),
+         NOT_SIGNED),
+        ('a redirect with no Location: not told, said as before', (302, None), NOT_SIGNED)):
     GitHubLike.PAGE, GitHubLike.asked = page, []
     status, said = run('check')
     check('GitHub, the latest release a 404, its page: %s' % name,
