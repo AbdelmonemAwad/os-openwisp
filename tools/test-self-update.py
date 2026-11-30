@@ -296,18 +296,22 @@ check('no release published at all: nothing to take, said as none and not as a f
 
 
 class GitHubLike(http.server.BaseHTTPRequestHandler):
-    """GitHub's answers when the latest release's manifest is a 404: its page of the latest release, a
-    redirect to where LOCATION says (a 404 when it is None), and a 404 for anything else."""
-    LOCATION = None
+    """GitHub's answers when the latest release's manifest is a 404: its page of the latest release
+    answered as PAGE says - a status and its Location, none when that is None - or not at all, the
+    connection closed with no answer (DROP); and a 404 for anything else."""
+    DROP = 'drop'
+    PAGE = (404, None)
     asked = []
 
     def answer(self):
         GitHubLike.asked.append((self.command, self.path))
-        if self.path.endswith('/releases/latest') and GitHubLike.LOCATION is not None:
-            self.send_response(302)
-            self.send_header('Location', GitHubLike.LOCATION)
-        else:
-            self.send_response(404)
+        page = GitHubLike.PAGE if self.path.endswith('/releases/latest') else (404, None)
+        if page == GitHubLike.DROP:
+            self.close_connection = True
+            return
+        self.send_response(page[0])
+        if page[1] is not None:
+            self.send_header('Location', page[1])
         self.send_header('Content-Length', '0')
         self.end_headers()
 
@@ -321,19 +325,21 @@ server = http.server.HTTPServer(('127.0.0.1', 0), GitHubLike)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 HUB = 'http://127.0.0.1:%d/%s/releases' % (server.server_address[1], su.REPO)
 su.RELEASES = HUB
-for name, location, want in (
-        ('the list of releases: none published', HUB, (0, 'none', 'no release is published yet')),
-        ("a release's page: that release has no manifest", HUB + '/tag/v1.0.9',
-         (1, 'failed', 'the latest release is not signed yet: it has no release.json')),
-        ('no redirect: it cannot be told, said as before', None,
-         (1, 'failed', 'the latest release is not signed yet: it has no release.json'))):
-    GitHubLike.LOCATION, GitHubLike.asked = location, []
+NOT_SIGNED = (1, 'failed', 'the latest release is not signed yet: it has no release.json')
+for name, page, want in (
+        ('a redirect to the list of releases: none published', (302, HUB),
+         (0, 'none', 'no release is published yet')),
+        ("a redirect to a release's page: that release has no manifest", (302, HUB + '/tag/v1.0.9'), NOT_SIGNED),
+        ('a 404, no redirect: it cannot be told, said as before', (404, None), NOT_SIGNED),
+        ('no answer, the connection closed - GitHub not answering: said as before', GitHubLike.DROP,
+         NOT_SIGNED)):
+    GitHubLike.PAGE, GitHubLike.asked = page, []
     status, said = run('check')
-    check('GitHub, the latest release a 404 and its page leading to %s' % name,
+    check('GitHub, the latest release a 404, its page: %s' % name,
           (status, said.get('status'), said.get('message')), want)
-    check('...the redirect read, not followed', [a for a in GitHubLike.asked if a[0] == 'HEAD'],
-          [('HEAD', '/%s/releases/latest' % su.REPO)])
-GitHubLike.LOCATION, GitHubLike.asked = HUB, []
+    check('...its page asked once, with HEAD, and no redirect followed',
+          [a for a in GitHubLike.asked if a[0] == 'HEAD'], [('HEAD', '/%s/releases/latest' % su.REPO)])
+GitHubLike.PAGE, GitHubLike.asked = (302, HUB), []
 with open(su.RELEASES_FROM, 'w', encoding='utf-8') as f:
     f.write('http://127.0.0.1:%d/mirror/releases\n' % server.server_address[1])
 check('a place a test firewall names, not GitHub: not guessed at, said as before',
