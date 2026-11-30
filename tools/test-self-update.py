@@ -331,6 +331,7 @@ for name, page, want in (
          (0, 'none', 'no release is published yet')),
         ("a redirect to a release's page: that release has no manifest", (302, HUB + '/tag/v1.0.9'), NOT_SIGNED),
         ('a 404, no redirect: it cannot be told, said as before', (404, None), NOT_SIGNED),
+        ('a 200, no redirect: it cannot be told, said as before', (200, None), NOT_SIGNED),
         ('no answer, the connection closed - GitHub not answering: said as before', GitHubLike.DROP,
          NOT_SIGNED)):
     GitHubLike.PAGE, GitHubLike.asked = page, []
