@@ -192,11 +192,10 @@ def release_bytes(tag, name, limit):
 def release_published():
     """Whether the place a release is read from has a release at all: True, False, or None when that
     cannot be told. GitHub answers its page of the latest release with a redirect - to the release's
-    own page, /releases/tag/<tag>, or, with none published, to the list of releases, /releases; it is
-    read, not followed. Anything else cannot be told: a redirect elsewhere - to another repository's
-    latest release, as a renamed one's is - or with no Location, an answer that is no redirect, or none
-    at all. A place a test firewall names (file://) has a latest/ when it has a release; another place
-    is not GitHub, and is not guessed at."""
+    own page, RELEASES/tag/<tag>, or, with none published, to the list of releases, RELEASES itself;
+    it is read, not followed. A redirect anywhere else - none named, a repository renamed, a sign-in
+    page - tells neither, and is not guessed at. A place a test firewall names (file://) has a latest/
+    when it has a release; another place is not GitHub, and is not guessed at."""
     place = releases_from()
     if place.startswith('file://'):
         return os.path.isdir(os.path.join(urllib.request.url2pathname(place[len('file://'):]), 'latest'))
@@ -205,17 +204,21 @@ def release_published():
     request = urllib.request.Request(place + '/latest', headers=AGENT, method='HEAD')
     try:
         urllib.request.build_opener(Stay).open(request, timeout=30).close()
-    except urllib.error.HTTPError as error:
-        if 300 <= error.code < 400:
-            path = urllib.parse.urlsplit(error.headers.get('Location') or '').path
-            if '/releases/tag/' in path:
-                return True
-            if path.endswith('/releases'):
-                return False
         return None
+    except urllib.error.HTTPError as error:
+        code, location = error.code, error.headers.get('Location') or ''
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
         return None
-    return None
+    if not 300 <= code < 400 or not location:
+        return None
+    try:
+        found = urllib.parse.urlsplit(urllib.parse.urljoin(request.full_url, location))
+    except ValueError:
+        return None
+    found = '%s://%s%s' % (found.scheme, found.netloc, found.path.rstrip('/'))
+    if found == place:
+        return False
+    return True if re.match(re.escape(place) + r'/tag/[^/]+\Z', found) else None
 
 
 def signature_key(data, signature):
