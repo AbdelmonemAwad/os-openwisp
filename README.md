@@ -252,7 +252,7 @@ and node 24 (first written on 2026-11-20):
   error, the removal taking the read out of cron and the RADIUS clients out before its scripts go and
   saying when some may be left, a stale removal's mark taken away, nothing done by the old package in
   an upgrade;
-- **the self-update** - `tools/test-self-update.py`, 61 checks, as os-blocklists has it, and a
+- **the self-update** - `tools/test-self-update.py`, 67 checks, as os-blocklists has it, and a
   repository with no release said as none, not as a failure;
 - **the strings** - `tools/check-strings.py`: each of the 134 strings the GUI shows (page 110, form
   14, model 6, menu 2, ACL 2, PHP 5) is in `source.json`, and each has its Arabic in opnsense-arabic's
