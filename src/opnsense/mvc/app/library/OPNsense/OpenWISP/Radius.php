@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-openwisp (https://github.com/AbdelmonemAwad/os-openwisp). Any copy, port, translation
+ * or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause
+ * licence text; removing them infringes the author's copyright.
  *
  * The access points of the OpenWISP server as clients (NAS) of os-freeradius (settled point 8b): the
  * optional RADIUS setting of the plan, so that the access points the server configures for
