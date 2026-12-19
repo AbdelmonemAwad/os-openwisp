@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-# Origin: os-openwisp (https://github.com/AbdelmonemAwad/os-openwisp). Any copy, port, translation
-# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-# text; removing them infringes the author's copyright.
+# Origin: os-openwisp (https://github.com/AbdelmonemAwad/os-openwisp). These lines bind every copy
+# of this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
 """The reader (scripts/openwisp/settings.py, client.py and status.py) against an OpenWISP server of the
 tests' own: an HTTPS server on the loopback with a certificate from a throwaway authority made here by
 openssl, answering with tools/fixtures - answers shaped after the serializers of openwisp-users 1.3.3,
