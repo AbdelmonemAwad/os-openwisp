@@ -9,7 +9,7 @@
 <p align="center">⚠️ <a href="https://npuforge.org/before-you-install/"><b>Before you install</b></a>: no warranty &middot; official source and licence</p>
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-openwisp/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-openwisp?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-openwisp/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-openwisp/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="https://www.bestpractices.dev/projects/17982"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17982/badge"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
@@ -22,10 +22,12 @@
 
 The access points of an OpenWISP server you run elsewhere - their health, their configuration's state and the Wi-Fi clients on them - read from its REST API once a minute and shown in OPNsense; and, where asked, the access points made clients of os-freeradius.
 
-> **Written, not released (2026-11-29).** The first part is here: the reading and its page. Off by
-> default. Tried on two appliances with a stand-in server on 2026-11-22, against a running OpenWISP
-> server (docker-openwisp 26.09.5) from the second XGS 3300 on 2026-11-29, and with os-freeradius on
-> the XGS 136 on 2026-12-29, still without an OpenWrt access point: what was run is under
+> **1.0.0, the first release (2026-12-29):** the reading of an OpenWISP server and its page, and the
+> access points as clients of os-freeradius ([its
+> notes](https://github.com/AbdelmonemAwad/os-openwisp/releases/tag/v1.0.0)). Off by default. Tried on
+> two appliances with a stand-in server on 2026-11-22, against a running OpenWISP server
+> (docker-openwisp 26.09.5) from the second XGS 3300 on 2026-11-29, and with os-freeradius on the
+> XGS 136 on 2026-12-29, still without an OpenWrt access point: what was run is under
 > [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-server-and-its-account">The server and its account</a> &middot; <a href="#radius-clients">RADIUS clients</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
@@ -368,8 +370,8 @@ either theme.
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-openwisp`, and there is no
-release yet.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-openwisp`. Its releases,
+each with its package, are under [Releases](https://github.com/AbdelmonemAwad/os-openwisp/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -387,17 +389,17 @@ kept, and where the disk has no room for the new files, the ones before stay as 
 clients out of Services: FreeRADIUS, and removes its files, its menu entry, its self-check's record and
 what was read. The settings stay in config.xml.
 
-**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
 
 As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its
-*Plugins* tab, where an os-xgs-npu that lists this plugin is installed, or by running
+*Plugins* tab, where an os-xgs-npu that lists this plugin is installed (0.2.0-alpha.2 or later), or by running
 `/usr/local/opnsense/scripts/openwisp/self-update.py` (`check` to ask). A release is installed only as
 signed with the project's release key (`release.json` and its Ed25519 signature, the public key in
-`release-keys/`), only forward, by the `install/install.sh` it carries. No cron entry runs it. Until the
-first release is published, a check says "no release is published yet" (status `none`), not a failure.
+`release-keys/`), only forward, by the `install/install.sh` it carries. No cron entry runs it. Where no
+release is published, a check says "no release is published yet" (status `none`), not a failure.
 
 ## Where it fits
 
