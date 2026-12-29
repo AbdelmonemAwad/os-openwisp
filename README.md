@@ -32,17 +32,11 @@
 
 The access points of an OpenWISP server you run elsewhere - their health, their configuration's state and the Wi-Fi clients on them - read from its REST API once a minute and shown in OPNsense; and, where asked, the access points made clients of os-freeradius.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> OpenWISP Connector as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
->
-> ~~**Written, not released (2026-11-20).** The first part is here: the reading and its page. Off by
-> default. It has not been tried against a running OpenWISP server yet, nor on an appliance.~~
->
 > **Written, not released (2026-11-29).** The first part is here: the reading and its page. Off by
-> default. Tried on two appliances with a stand-in server on 2026-11-22, and against a running
-> OpenWISP server (docker-openwisp 26.09.5) from the second XGS 3300 on 2026-11-29, still without an
-> OpenWrt access point: what was run is under [What is tested](#what-is-tested).
+> default. Tried on two appliances with a stand-in server on 2026-11-22, against a running OpenWISP
+> server (docker-openwisp 26.09.5) from the second XGS 3300 on 2026-11-29, and with os-freeradius on
+> the XGS 136 on 2026-12-29, still without an OpenWrt access point: what was run is under
+> [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-server-and-its-account">The server and its account</a> &middot; <a href="#radius-clients">RADIUS clients</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -91,7 +85,7 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
 
 - **OpenWISP 24.11 or later** - the device list with health and the Wi-Fi sessions' list came with
   openwisp-monitoring 1.1.0; they and openwisp-controller's device list have not moved since, up to
-  OpenWISP 26.09 (phase 0, from their source). The organizations' list was not compared between
+  OpenWISP 26.09 (read in their source). The organizations' list was not compared between
   versions. Read in the lab from docker-openwisp 26.09.5 (openwisp-controller 1.3.3,
   openwisp-monitoring 1.3.0) on 2026-11-29; no older server was tried.
 - **https only, trusted as OPNsense trusts** - the certificate is checked against
@@ -153,15 +147,16 @@ os-freeradius's own Client model.
   and the owner's secret stands); an address of this firewall - what the server sees where the access
   points reach it through this firewall's NAT; a second access point with an address another's client
   has; an access point deactivated in OpenWISP, or without an address.
-- **when** - from the last answer that worked: when the server's answer changes them, ten minutes
-  after the last putting in order at the soonest, so an address that keeps changing costs a save and a
-  restart in ten minutes at most; within a minute when this side changes - an entry of yours in
-  Services: FreeRADIUS, FreeRADIUS switched on or off, os-freeradius installed - even while the server
-  does not answer; at each Apply; and once an hour. Each change is one configuration save - a backup,
-  which at the limit of backups takes the oldest - after which FreeRADIUS is stopped, its
-  configuration written again and started where it is on, as os-freeradius's own Apply does it; the
-  page says when FreeRADIUS is not running after it. The configuration is locked while the plugin
-  changes it, as OPNsense's own pages lock it.
+- **when** - from the last answer that worked: when the server's answer changes them, ten minutes after
+  the last putting in order at the soonest, so an address that keeps changing costs a save and a restart
+  in ten minutes at most; within a minute when this side changes - an entry of yours in Services:
+  FreeRADIUS, FreeRADIUS switched on or off, os-freeradius installed - even while the server does not
+  answer; at each Apply; and once an hour. Each change is one configuration save - a backup, which at the
+  limit of backups takes the oldest - after which FreeRADIUS is stopped, its configuration written again
+  and started where it is on, as os-freeradius's own Apply does it; the page says when FreeRADIUS is not
+  running after it. Where its configuration could not be written, FreeRADIUS goes on with the clients it
+  has; the page and the system log say so, and it is tried again every hour and at each Apply. The
+  configuration is locked while the plugin changes it, as OPNsense's own pages lock it.
 - **not followed blindly** - a client whose access point the server's answer no longer has (an account
   taken out of an organization's managers, an organization deactivated) is kept until it has been
   missing for an hour of reads that work, and while the answer's list of access points is cut short;
@@ -176,8 +171,14 @@ os-freeradius's own Client model.
 - **the secret** - 8 to 128 characters, without a space, a double quote, a dollar sign or a backslash:
   os-freeradius writes it into clients.conf between double quotes as it is, and FreeRADIUS reads `${`
   there as a reference.
+- **left as they are** - while the [self-check](#self-check) has the RADIUS clients switched off: no
+  client is added, changed or taken out, not by Apply either, nor when RADIUS clients is turned off. The
+  page says so and what the check found; what waited is done by the first read after a check that passes.
 - **taken out** - with RADIUS clients off, with the plugin off, and by the removal, which says so when
-  some may be left (it could not have the lock, or os-freeradius refused the change).
+  some may be left: it could not have the lock, os-freeradius refused the change, the self-check had them
+  switched off, or os-freeradius is not installed and config.xml still holds them. Clients of the
+  plugin's that come back while RADIUS clients is off, with a configuration restored or os-freeradius
+  installed again, are taken out within the hour.
 - Without os-freeradius the page says so. The other way round - OPNsense's own logins checked against
   the server's RADIUS - is System: Access: Servers, which needs nothing of this plugin.
 
@@ -205,73 +206,80 @@ os-freeradius's own Client model.
 - **docker-openwisp with a certificate of its own** - not tried against a running server: its own
   self-signed certificates carry no subjectAltName and are refused (above). The lab server was given a
   certificate of a lab authority instead.
-- **RADIUS clients on a firewall** - not tried with os-freeradius yet: the lab appliances run OPNsense
-  26.7.9_1, where System: Firmware installs no plugin until the update to 26.7.9_3, and that update has
-  not been made. The tests run radius.php with stand-ins of its model and of OPNsense; how soon
-  FreeRADIUS answers after its restart, and whether an access point's requests carry
-  Message-Authenticator, are not measured yet.
+- **an access point that asks FreeRADIUS** - the clients were written into a real os-freeradius on
+  2026-12-29 (below), and nobody asked it anything: how soon FreeRADIUS answers after its restart, and
+  whether an access point's requests carry Message-Authenticator, are not measured yet.
 - **thousands of access points** - 300 were read (below); whether a read of 5,000, the list's bound,
   fits in its 40 seconds is not measured yet.
 - **high availability** - not tried: the plugin offers System: High Availability no section to
   synchronise, so a second firewall keeps its own settings, and both would write their own clients.
-- **the firewall's networks and VLANs offered to the access points** - said here when the repository
-  opened; not in the plan, and it would write to the server with an account allowed to change it.
-- **the page in a browser** - not opened yet, in either theme or language.
+- **the firewall's networks and VLANs offered to the access points** - it would write to the server, with
+  an account allowed to change it.
+- **how the page looks** - not judged yet, in either theme. On 2026-12-29 each of its tabs was opened in
+  English and in Arabic, and its words and the browser's console were read.
 - **a plain OPNsense** - not installed on one yet; only on the two appliances below.
 
 ## What is tested
 
-**Away from an appliance** - the checks, run on 2026-11-29 from this branch under Python 3.14, PHP 8.5
-and node 24 (first written on 2026-11-20):
+**Away from an appliance** - the checks, run on 2026-12-28 under Python 3.14, PHP 8.5 and node 24 (first
+written on 2026-11-20):
 
-- **the reader** - `tools/test-openwisp.py`, 146 checks, against an HTTPS server on the loopback whose
-  certificate comes from an authority made by openssl for the run, answering with `tools/fixtures`
-  (every address a documentation one): the settings and the address as the model takes it, and
-  os-freeradius's sections as config.xml holds them; each request - the token in its header alone, no
-  proxy, a redirect not followed, the certificate checked against the bundle alone and its name against
-  the address; every failure by its code; a server that sends its answer a byte at a time, its body and
-  its headers, cut at the deadline and by the wall clock; the pages of a list asked by their number
-  whatever "next" names, a list longer than its bound kept cut and said, an empty page; a read - names
-  of the organizations, health, clients counted on each access point and each kept once however the
-  list moved between its pages, the controller's list without monitoring, the organizations not
-  readable - kept 0600 with no device's key in it; a failure keeping the last answer beside the error;
-  another server's answer dropped; the system log told once, again after an hour, at the end; the
-  page's states, config.xml not read among them; when the RADIUS clients are put in order - this
-  side's changes at once, the server's ten minutes after the last at the soonest, a held client's
-  hour, the hour from the last answer whatever the read gave - radius.php late holding the lock, and
-  radius.php failing; one read at a time, an Apply that found one under way done by the next read; the
-  removal's mark and answer; Test; the command line;
-- **the RADIUS clients** - `tools/test-radius.php`, 69 checks: the plugin's clients by the uuids it
-  kept and their name, the owner's `openwisp-` entries left and their names never taken, names made
-  from an access point's, the addresses a NAS sends from, an entry of the owner's covering an address
-  (IPv4 and IPv6), this firewall's addresses, each access point's state in name order, the model put in
-  order with the owner's entries untouched and new clients asking for Message-Authenticator; the
-  brake - a missing access point's client kept an hour, longer while the list is cut short, none
-  going when more than half would, a successor not counted, the owner's acts not counted, Apply
-  forcing; and radius.php with a stand-in of OPNsense: os-freeradius absent, the configuration locked
-  before it is read, a first putting in order and its list, nothing saved when nothing changes,
-  FreeRADIUS put in step as its own Apply does and asked whether it runs, an empty answer, one access
-  point missing then gone, one deactivated, the owner's entry added at an access point's address,
-  off, no secret, no read yet, a refusal of the model or of the plugin's own settings, the secret in
-  no answer;
+- **the reader** - `tools/test-openwisp.py`, 178 checks, against an HTTPS server on the loopback whose
+  certificate comes from an authority made by openssl for the run, answering with `tools/fixtures` (every
+  address a documentation one): the settings and the address as the model takes it, and os-freeradius's
+  sections as config.xml holds them; each request - the token in its header alone, no proxy, a redirect
+  not followed, the certificate checked against the bundle alone and its name against the address; every
+  failure by its code, one there is no code for in its own words; a server that sends its answer a byte at
+  a time, its body and its headers, cut at the deadline and by the wall clock; the pages of a list asked
+  by their number whatever "next" names, a list longer than its bound kept cut and said, an empty page; a
+  read - names of the organizations, health, clients counted on each access point and each kept once
+  however the list moved between its pages, the controller's list without monitoring, the organizations
+  not readable - kept 0600 with no device's key in it; a failure keeping the last answer beside the error;
+  another server's answer dropped; the system log told once, again after an hour, at the end; the page's
+  states, config.xml not read among them; when the RADIUS clients are put in order - this side's changes
+  at once, the server's ten minutes after the last at the soonest, a held client's hour, the hour from the
+  last answer whatever the read gave, the self-check's hold at once, its beginning and its end - and when
+  they are taken out, by config.xml too, once an hour at the most; radius.php late holding the lock,
+  radius.php failing, and what it could not do in the system log; one read at a time, an Apply that found
+  one under way done by the next read; the removal's mark and answer; Test; the command line;
+- **the RADIUS clients** - `tools/test-radius.php`, 88 checks: the plugin's clients by the uuids it kept
+  and their name, the owner's `openwisp-` entries left and their names never taken, names made from an
+  access point's, the addresses a NAS sends from, an entry of the owner's covering an address (IPv4 and
+  IPv6), this firewall's addresses, each access point's state in name order, the model put in order with
+  the owner's entries untouched and new clients asking for Message-Authenticator; the brake - a missing
+  access point's client kept an hour, longer while the list is cut short, none going when more than half
+  would, a successor not counted, the owner's acts not counted, Apply forcing; and radius.php with a
+  stand-in of OPNsense: os-freeradius absent, the configuration locked before it is read, a first putting
+  in order and its list, nothing saved when nothing changes, FreeRADIUS put in step as its own Apply does
+  and asked whether it runs, again until it does, its configuration not written and given to it by a later
+  run, held by the self-check - nothing locked, read, saved or asked - an empty answer, one access point
+  missing then gone, one deactivated, the owner's entry added at an access point's address, off, no
+  secret, no read yet, a refusal of the model or of the plugin's own settings, the secret in no answer;
 - **the model** - `tools/test-model.php`, 20 checks: a server and a token while on, a secret while
   RADIUS clients is on, the masks against the reader's own table - the secret without a dollar sign -
   the list of the plugin's clients never on the form, the XML in step with the reader;
-- **the page's API** - `tools/test-mvc.php`, 19 checks, Test's save of the connection alone among
-  them; **the page's script** - `tools/test-page.js`, 73 checks under node with a stand-in jQuery: the
+- **the page's API** - `tools/test-mvc.php`, 20 checks, Test's save of the connection alone among
+  them; **the page's script** - `tools/test-page.js`, 84 checks under node with a stand-in jQuery: the
   cards in each state, every failure in words, the lines - a read under way at Apply, the RADIUS
   line's every sentence - the grids' formatters and their empty lines, the tabs and their panes,
   markup in a value written as text, Apply, Test, Refresh;
 - **the installation** - `tools/test-install.py`, 35 checks in a temporary root: every file laid down
   with its mode and taken away, the menu at XGS 68 or under Services, nothing copied with a syntax
-  error, the removal taking the read out of cron and the RADIUS clients out before its scripts go and
-  saying when some may be left, a stale removal's mark taken away, nothing done by the old package in
-  an upgrade;
-- **the self-update** - `tools/test-self-update.py`, 67 checks, as os-blocklists has it, and a
+  error, the self-check started after it, the removal ending one still waiting, taking the read out of
+  cron and the RADIUS clients out before its scripts go and saying when some may be left, a stale
+  removal's mark taken away, nothing done by the old package in an upgrade;
+- **how a release is laid down** - `tools/test-copy-files.py`, 41 checks: each file whole, by a rename, and
+  none of them where the disk has no room for all or something else is in a file's place; the release keys
+  it holds and no other; and what the package's removal takes of a release installed over it;
+- **the self-check** - `tools/test-selfcheck.py`, 25 checks: the RADIUS clients' part passing on
+  os-freeradius's models and actions as its 1.10.3 has them, failing with a field, an action or the
+  template gone, and passing where os-freeradius is not installed; when the part is in use; radius.php and
+  the page by its record; and `tools/test-selfcheck-core.py`, 347 checks of the self-check's common part,
+  written here by os-xgs-npu's kit;
+- **the self-update** - `tools/test-self-update.py`, 71 checks, as os-blocklists has it, and a
   repository with no release said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 134 strings the GUI shows (page 110, form
-  14, model 6, menu 2, ACL 2, PHP 5) is in `source.json`, and each has its Arabic in opnsense-arabic's
-  pull request for this phase; 38 of them are in its main already;
+- **the strings** - `tools/check-strings.py`: each of the 139 strings the GUI shows (page 113, form
+  14, model 6, menu 2, ACL 2, PHP 9) is in `source.json`, and each has its Arabic in opnsense-arabic;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
@@ -340,10 +348,33 @@ them. Each step passed, and the appliance and the server were put back as they w
 - **the self-update** - on 2026-11-30, with this branch's tip installed the same way, a check said
   "no release is published yet" (status `none`, exit 0) in 0.22 to 0.81 s.
 
+**With os-freeradius** - 2026-12-29, 07:47 to 08:02 UTC, on the XGS 136 (OPNsense 26.7.11, os-freeradius
+1.10.3, FreeRADIUS 3.2.10), the server a stand-in on the loopback that served `tools/fixtures`: four access
+points, three with an address. FreeRADIUS had one client of the owner's own. The plugin was installed by
+`install/install.sh`, first as it was before this change and then with it, and the appliance was put back
+as it was found.
+
+- **RADIUS clients on, Apply** - the three access points in FreeRADIUS's `clients.conf` beside the owner's
+  client, and FreeRADIUS running with them;
+- **a configuration that cannot be written** (os-freeradius's template taken away) while an access point's
+  address changes - said as failed with configd's answer, once in the system log; FreeRADIUS running with
+  the clients it had; the template back, the next Apply gave it the address. Before this change it was said
+  as done, both times, and FreeRADIUS never got the address;
+- **the self-check** - five checks, none failed, with os-freeradius and without it. With the template gone
+  it switched RADIUS clients off; within the minute the page said so and why, and no Apply changed a client.
+  With the template back what had waited was done within the minute;
+- **clients that came back** with a restored configuration while RADIUS clients was off - taken out by the
+  next look an hour after the last (that hour brought forward by hand), the owner's client left. Before this
+  change they stayed;
+- **a server's name with an empty part** - Test connection answers with it, and the page says that the name
+  could not be resolved. Before this change the first answered nothing and the page went on waiting;
+- **the removal** during such a hold, and with os-freeradius not installed - it says that clients may be left
+  and where to delete them; no process, cron line, hook or folder of the plugin stayed;
+- **the page** - each tab opened in English and in Arabic, nothing in the browser's console.
+
 Not tested: an OpenWrt access point (health, configuration state, clients, how soon a change shows,
-Message-Authenticator); RADIUS clients written into os-freeradius, which waits on the lab appliances'
-update to OPNsense 26.7.9_3; the XGS 136 against the running server; a plain OPNsense; and the page in a
-browser, in either theme or language, which waits on the photos of the page.
+Message-Authenticator); the XGS 136 against the running server; a plain OPNsense; and how the page looks, in
+either theme.
 
 ## Installation
 
@@ -360,11 +391,11 @@ It checks the PHP with `php -l` and the Python with `py_compile` before anything
 `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services
 without), and tells cron of the read each minute, which asks nothing of any server until OpenWISP is
 turned on in Settings with a server and a token. Safe to run again: the settings in config.xml are
-kept.
+kept, and where the disk has no room for the new files, the ones before stay as they were.
 
 `sh install/uninstall.sh` takes the read out of cron, waits for a read under way, takes the plugin's
-clients out of Services: FreeRADIUS, and removes its files, its menu entry and what was read. The
-settings stay in config.xml.
+clients out of Services: FreeRADIUS, and removes its files, its menu entry, its self-check's record and
+what was read. The settings stay in config.xml.
 
 **From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
@@ -381,6 +412,38 @@ first release is published, a check says "no release is published yet" (status `
 ## Where it fits
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. The OpenWISP server runs elsewhere, on a machine of its own; OpenWISP has no FreeBSD port, and nothing of it is needed on the firewall.
+
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, OpenWISP looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl openwisp selfcheck` runs it by
+hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `os-openwisp`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
+
+| Part | Switched off | What it looks at |
+|---|---|---|
+| RADIUS clients | FreeRADIUS is left as it is: no client is added, changed or taken out by the plugin. The access points are still read and shown. | Where os-freeradius is installed: its client model still holding the fields the plugin sets (enabled, name, secret, ip), its general settings the switch that says whether FreeRADIUS is on, and its template and configd actions the plugin goes through. Without os-freeradius there is nothing to look at, and that is no fault. |
+
+Also looked at, each a warning in the system log that switches nothing off: what else the plugin uses of
+OPNsense's, and its own files, the minute's cron entry and the scripts it runs among them (`own-files`).
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
+last one is `/var/db/os-openwisp/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
+behaves with real traffic.
+
+<!-- selfcheck: end -->
 
 ## Licence
 

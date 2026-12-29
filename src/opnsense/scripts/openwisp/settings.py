@@ -13,8 +13,9 @@
 """OpenWISP's settings, read straight out of config.xml by element name: the plugin's own
 (models/OPNsense/OpenWISP/OpenWISP.xml - the names here are not free); and, for the RADIUS clients,
 what os-freeradius's own sections hold (OPNsense/freeradius/general and client, its General and
-Client models): FreeRADIUS on or off, and the owner's entries - every client the plugin did not make
-(radius_clients, its list) or that is no longer named as it names its own.
+Client models): FreeRADIUS on or off, how many of the clients are the plugin's, and the owner's
+entries - every client the plugin did not make (radius_clients, its list) or that is no longer named as
+it names its own.
 
 Nothing here writes. config.xml is read as OPNsense's own reader reads it (Config::loadFromStream):
 under a shared lock, and once more after waiting for the writer when what was read does not parse. A
@@ -41,7 +42,7 @@ except ImportError:                                 # not on a firewall: the tes
 
 CONFIG = '/conf/config.xml'
 
-# Seconds each request to the server may take (phase 0's W4 tries 5): 5 by default, 2 to 30. The
+# Seconds each request to the server may take: 5 by default, 2 to 30. The
 # model's IntegerField has the same bounds (OpenWISP.xml).
 TIMEOUT = 5
 TIMEOUT_MIN = 2
@@ -131,7 +132,7 @@ def defaults():
     return {
         'read': False, 'enabled': False, 'url': None, 'url_text': '', 'token': '', 'timeout': TIMEOUT,
         'radius': False, 'radius_address': ADDRESSES[0], 'radius_secret_set': False,
-        'freeradius': {'installed': False, 'on': False, 'others': []},
+        'freeradius': {'installed': False, 'on': False, 'mine': 0, 'others': []},
     }
 
 
@@ -147,13 +148,16 @@ def listed(text):
 
 def freeradius(root, mine, model=None):
     """os-freeradius as config.xml holds it, for what the plugin's clients follow from on this side:
-    {'installed': its model is there, 'on': FreeRADIUS on, 'others': [[name, address, on], ...]} - the
-    owner's entries, in the order config.xml has them; `mine` the uuids of the plugin's."""
-    out ={'installed': os.path.exists(model or FREERADIUS_MODEL), 'on': False, 'others': []}
+    {'installed': its model is there, 'on': FreeRADIUS on, 'mine': how many clients of the plugin's it
+    has, 'others': [[name, address, on], ...]} - the owner's entries, in the order config.xml has them;
+    `mine` the uuids of the plugin's. A client stays in config.xml while os-freeradius is not installed,
+    and is FreeRADIUS's again once it is."""
+    out = {'installed': os.path.exists(model or FREERADIUS_MODEL), 'on': False, 'mine': 0, 'others': []}
     out['on'] = _text(root.find('./OPNsense/freeradius/general'), 'enabled', '0') == '1'
     for node in root.findall('./OPNsense/freeradius/client/clients/client'):
         name = _text(node, 'name')
         if name.startswith(PREFIX) and (node.get('uuid') or '').lower() in mine:
+            out['mine'] += 1
             continue
         out['others'].append([name, _text(node, 'ip'), _text(node, 'enabled', '1') == '1'])
     return out

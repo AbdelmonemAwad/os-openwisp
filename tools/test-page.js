@@ -15,18 +15,19 @@
  * the family's small stand-in of jQuery that builds elements and writes them out as HTML, with stand-ins
  * for OPNsense's own page functions (ajaxGet, ajaxCall, mapDataToFormUI, saveFormToEndpoint, UIBootgrid).
  *
- * What is checked: the four cards before a reading and for each state of the server - off, not set,
- * waiting, connected, late, failing with an answer kept and without one - each failure by its code in the
- * page's words, the server's own after them; the access points with the healthy ones, those with a problem
- * or critical, the clients now, and a server without a monitoring module; the lines under the cards - the
+ * What is checked: the four cards before a reading and for each state of the server - off, not set, waiting,
+ * connected, late, failing with an answer kept and without one - each failure by its code in the page's
+ * words, the server's own after them; the access points with the healthy ones, those with a problem or
+ * critical, the clients now, and a server without a monitoring module; the lines under the cards - the
  * server read, a read under way at Apply, the answer shown being an old one, the organizations' names not
- * read, more than the page keeps, RADIUS in each of its states and every sentence of its line; this
- * firewall's configuration not read; the page opening on Settings when off; the grids - their search
- * endpoints and every formatter, markup in a value written as text; Apply, saved first then put in force,
- * and the grids read again; Test, the connection alone saved first, its answer said, what it saves said
- * under it, behind full help; Refresh; the line beside each empty grid - off, not set, nothing read yet,
- * none to list - and the page's standard: each tab's line and full help switch, the explanations behind
- * it, the columns shown and those in the column chooser.
+ * read, more than the page keeps, RADIUS in each of its states and every sentence of its line - held off
+ * by the self-check, and turned off with clients still in FreeRADIUS, among them; this firewall's
+ * configuration not read; the page opening on Settings when off; the grids - their search endpoints and
+ * every formatter, markup in a value written as text; Apply, saved first then put in force, the grids read
+ * again, and a call that failed said as such; Test, the connection alone saved first, its answer said,
+ * what it saves said under it, behind full help; Refresh; the line beside each empty grid - off, not set,
+ * nothing read yet, none to list - and the page's standard: each tab's line and full help switch, the
+ * explanations behind it, the columns shown and those in the column chooser.
  *
  *   node tools/test-page.js
  */
@@ -88,7 +89,7 @@ class Node {
     get text() {
         if (this.raw !== null) {
             /* a textarea's content is text, markup and all, as a browser parses it */
-            return unescape(this.tag === 'textarea' ? this.raw : this.raw.replace(/<[^>]*>/g, ''));
+            return unescape(this.tag === 'textarea' ? this.raw : this.raw.split(/<[^>]*>/).join(''));
         }
         return this.children.map(c => (typeof c === 'string' ? c : c.text)).join('');
     }
@@ -416,6 +417,15 @@ function radius(r) {
 }
 check('RADIUS on, os-freeradius not installed: said in amber', radius({installed: false, at: at, status: 'absent'}),
     ['RADIUS clients is on, but os-freeradius is not installed, so no access point is made a client: it is in System: Firmware: Plugins.', true]);
+const HELD = 'RADIUS clients is on, but the self-check switched it off until a later check passes: os-freeradius is installed, and '
+    + 'FreeRADIUS is left as it is - no client added, changed or taken out. What the check found:';
+const HELD_LOG = 'The check looks again within the hour; each look, and what it found, is in the system log under os-openwisp.';
+check('RADIUS on, os-freeradius installed, held off by the self-check: said so in amber, with what its check found and '
+    + 'where each look of it is - not "not installed"', radius({installed: true, at: at, status: 'held', error: 'its client model has no secret'}),
+    [HELD + ' its client model has no secret. ' + HELD_LOG, true]);
+check('RADIUS held off, the reasons as radius.php joins them, the last ending in a full stop: one full stop, then where to look',
+    radius({installed: true, at: at, status: 'held', error: 'no configd action freeradius status; the check stopped: OSError: denied. '}),
+    [HELD + ' no configd action freeradius status; the check stopped: OSError: denied. ' + HELD_LOG, true]);
 check('RADIUS on, its putting in order failed: said in amber, with why',
     radius({installed: true, at: at, status: 'failed', error: 'clients.client.ip: invalid'}),
     ['RADIUS clients could not be put in order: clients.client.ip: invalid', true]);
@@ -441,6 +451,37 @@ check('RADIUS off: no quiet line; its explanation shown with full help, not ambe
     [null, true, false]);
 check('RADIUS on: its line, and no explanation', (radius({installed: true, at: at, status: 'waiting'}), [shown('ow-radius') !== null,
     shown('ow-radius-help'), element('ow-radius-help-text').text]), [true, null, '']);
+
+/* RADIUS clients off, or the plugin, with clients of the plugin's in FreeRADIUS still: held there by the self-check,
+   or since taking them out failed */
+function radiusOff(r, data) {
+    status(Object.assign({}, base, data || {}, {radius: Object.assign({}, base.radius, {secret: true}, r)}));
+    return [shown('ow-radius'), element('ow-radius').classes.includes('text-warning'), shown('ow-radius-help') !== null,
+        element('ow-radius-help-text').text];
+}
+const KEPT = 'RADIUS: %s access points stay clients of Services: FreeRADIUS, which the self-check leaves as it is until a '
+    + 'later check passes; they are taken out within the hour after that.';
+check('RADIUS clients off while the self-check holds the plugin\'s clients: how many stay and when they go, and where each '
+    + 'look is, in amber - not the explanation', radiusOff({installed: true, at: at, status: 'held', clients: 3, error: 'its client model has no secret'}),
+    [KEPT.replace('%s', '3') + ' ' + HELD_LOG, true, false, '']);
+check('the plugin off while the self-check holds its clients: said the same',
+    radiusOff({installed: true, at: at, status: 'held', clients: 1200}, {state: 'off', enabled: false}),
+    [KEPT.replace('%s', (1200).toLocaleString()) + ' ' + HELD_LOG, true, false, '']);
+const OFF = 'RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the '
+    + 'server\'s own RADIUS for its logins in System: Access: Servers.';
+check('RADIUS clients off, held, none of the plugin\'s clients kept: the explanation alone, behind full help',
+    radiusOff({installed: true, at: at, status: 'held', clients: 0}), [null, false, true, OFF]);
+check('RADIUS clients off, its clients taken out: the explanation alone', radiusOff({installed: true, at: at, status: 'ok', clients: 0}),
+    [null, false, true, OFF]);
+check('RADIUS clients off, its clients still counted by a putting in order that worked, cron\'s off not run yet: the '
+    + 'explanation alone', radiusOff({installed: true, at: at, status: 'ok', clients: 4}), [null, false, true, OFF]);
+check('RADIUS clients off, taking them out failed: said in amber, with why', radiusOff({installed: true, at: at, status: 'failed', clients: 3,
+    applied: null, error: 'clients.client.ip: invalid'}), ['RADIUS clients could not be put in order: clients.client.ip: invalid', true, false, '']);
+check('RADIUS clients off, taken out of the configuration and FreeRADIUS not given it: said too', radiusOff({installed: true, at: at,
+    status: 'failed', clients: 0, applied: false, error: 'the configuration of FreeRADIUS was not written'}),
+    ['RADIUS clients could not be put in order: the configuration of FreeRADIUS was not written', true, false, '']);
+check('RADIUS clients off, a run that failed with none of its clients there: nothing to say, the explanation alone',
+    radiusOff({installed: true, at: at, status: 'failed', clients: 0, applied: null, error: 'no answer'}), [null, false, true, OFF]);
 
 /* what the API gives comes escaped; markup in it is shown, never run */
 status(Object.assign({}, base, {state: 'failing', error: {code: 'http', detail: 'a&lt;img src=x onerror=alert(1)&gt;', status: 500}}));
@@ -503,6 +544,12 @@ check('Apply: saved first, then put in force', asked.map(x => x[0] + ' ' + x[1])
 check('Apply: the cards drawn from its answer, the grids read again, the button usable again',
     [cards()[0].value, element('grid-points').reloads, element('grid-clients').reloads, element('applyAct').props.disabled],
     ['connected', 1, 1, false]);
+/* OPNsense's ajaxCall() hands the request itself where the call failed and gave no JSON: jQuery's, whose `state` is a function */
+answers['/api/openwisp/service/reconfigure'] = {status: 504, statusText: 'Gateway Timeout', readyState: 4, state: () => 'rejected'};
+element('applyAct').handlers.click.call({tagName: 'BUTTON', node: element('applyAct')});
+check('Apply, its call failed: one red card that says no status could be read - not that the server does not answer',
+    [cards().map(c => [c.cls, c.value, c.sub]), shown('ow-radius'), element('applyAct').props.disabled],
+    [[['bad', 'Its status could not be read.', ' ']], null, false]);
 
 /* Test */
 function test(answer) {

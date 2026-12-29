@@ -9,7 +9,7 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-# Every minute (settled point 7): the OpenWISP server read and its answer kept, so the page opens on one
+# Every minute: the OpenWISP server read and its answer kept, so the page opens on one
 # at most a minute old and never waits on the server. Off, it finds the plugin off, takes away what was
 # kept, and asks nothing of any server.
 

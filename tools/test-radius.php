@@ -28,9 +28,12 @@
  * point is there and is no client going at once, none going when more than half would, a successor not
  * counted, Apply forcing; and radius.php: os-freeradius absent, the configuration locked before it is
  * read, a first putting in order and its list of uuids, nothing saved when nothing changes, FreeRADIUS
- * restarted as its own Apply does - started only where it is on - and asked whether it runs, an empty
- * answer and the brake, Apply's --force, off, no secret, no read yet, a refusal of the model, the secret
- * in no answer.
+ * restarted as its own Apply does - started only where it is on - and asked whether it runs, and again
+ * by the next runs while it does not; its configuration not written - said, kept, done by the next run,
+ * which leaves FreeRADIUS running until it can be; configd never asked while the configuration is locked;
+ * an empty answer and the brake, Apply's --force, off, no secret, no read yet, a refusal of the model,
+ * the secret in no answer; held off by the self-check - nothing read, saved or asked, what the last
+ * answer said of the clients kept, and what the check found said.
  *
  *   php tools/test-radius.php
  */
@@ -309,17 +312,35 @@ namespace {
     $library = dirname(__DIR__) . '/src/opnsense/mvc/app/library/OPNsense/OpenWISP/Radius.php';
     $world = $tmp . '/world.json';
     file_put_contents($tmp . '/script/load_phalcon.php', '<?php
+namespace {
+    /* the self-check\'s record of these runs, there only where a check writes one; not this machine\'s */
+    define("OPENWISP_SELFCHECK_RECORD", dirname(getenv("OPENWISP_WORLD")) . "/selfcheck.json");
+}
 namespace OPNsense\Core {
     function w() { return json_decode(file_get_contents(getenv("OPENWISP_WORLD")), true); }
     function put($w) { file_put_contents(getenv("OPENWISP_WORLD"), json_encode($w)); }
     class Config {
         private static $one = null;
         public static function getInstance() { return self::$one ?: (self::$one = new Config()); }
-        public function lock() { $w = w(); $w["events"][] = "lock"; put($w); return $this; }
-        public function save() { $w = w(); $w["clients"] = $GLOBALS["serialized"]; $w["listed"] = $GLOBALS["__stand_in_listed"] ?? $w["listed"]; $w["saves"]++; $w["events"][] = "save"; put($w); }
+        public function lock() { $w = w(); $w["events"][] = "lock"; $w["locked"] = true; put($w); return $this; }
+        public function unlock() { $w = w(); $w["events"][] = "unlock"; $w["locked"] = false; put($w); return $this; }
+        public function save() { $w = w(); $w["clients"] = $GLOBALS["serialized"]; $w["listed"] = $GLOBALS["__stand_in_listed"] ?? $w["listed"]; $w["saves"]++; $w["events"][] = "save"; $w["locked"] = false; put($w); }
     }
+    /* configdRun() gives what configd answered with two line ends after it, and nothing at all for an action that broke */
     class Backend {
-        public function configdRun($event) { $w = w(); $w["configd"][] = $event; put($w); return $event === "freeradius status" ? ($w["running"] ? "radiusd is running as pid 4242." : "radiusd is not running.") : "OK"; }
+        public function configdRun($event) {
+            $w = w();
+            $w["configd"][] = $event;
+            $w["asked_locked"] = $w["asked_locked"] || $w["locked"];
+            put($w);
+            if ($event === "freeradius status") {
+                return $w["running"] === null ? "" : ($w["running"] ? "radiusd is running as pid 4242.\n\n" : "radiusd is not running.\n\n");
+            }
+            if (strpos($event, "template reload ") === 0) {
+                return $w["template"] === "" ? "" : $w["template"] . "\n\n";
+            }
+            return "OK\n\n";
+        }
     }
 }
 namespace OPNsense\OpenWISP {
@@ -353,7 +374,8 @@ namespace OPNsense\Freeradius {
     function world($changes = [])
     {
         global $world;
-        $base = ['installed' => true, 'freeradius_on' => true, 'running' => true, 'secret' => 'shared-one-here', 'address' => 'last_ip',
+        $base = ['installed' => true, 'freeradius_on' => true, 'running' => true, 'template' => 'OK', 'locked' => false,
+                 'asked_locked' => false, 'secret' => 'shared-one-here', 'address' => 'last_ip',
                  'refuse' => [], 'refuse_own' => [], 'listed' => '', 'made' => 0,
                  'clients' => [U_OWNER => ['enabled' => '1', 'name' => 'switches', 'secret' => 'owners-own', 'ip' => '192.0.2.128/25',
                                            'require_ma' => '0']], 'configd' => [], 'saves' => 0, 'events' => []];
@@ -435,6 +457,137 @@ namespace OPNsense\Freeradius {
     [$rc, $answer, $text, $w] = radius('sync', '--fingerprint', 'f2');
     same([$answer['changes'], $w['saves'], $w['configd'], $answer['freeradius_running']], [[], 1, [], null],
          'radius.php sync again: nothing changed, nothing saved, FreeRADIUS left and not asked');
+
+    /* FreeRADIUS's configuration not written: its own Apply does not read that answer, and FreeRADIUS goes on
+       with the clients of before while config.xml has the new ones */
+    $step = 'template reload OPNsense/Freeradius';
+    $unwritten = 'the configuration of FreeRADIUS was not written (template reload OPNsense/Freeradius: ';
+    @unlink($tmp . '/db/radius.json');
+    world(['template' => 'ERR']);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['status'], $answer['error'], $answer['applied'], $answer['clients'], $answer['freeradius_running'], $w['saves'], $w['configd']],
+         ['failed', $unwritten . 'ERR)', false, 4, true, 1, ['freeradius stop', $step, 'freeradius start', 'freeradius status']],
+         'radius.php, FreeRADIUS\'s configuration not written after a change: said as failed, FreeRADIUS started all the same');
+    $w['configd'] = [];
+    $w['template'] = '';
+    put_world($w);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['status'], $answer['error'], $answer['applied'], $answer['changes'], $w['saves'], $w['configd']],
+         ['failed', $unwritten . 'no answer)', false, [], 1, [$step, 'freeradius status']],
+         'radius.php, the next run, nothing left to change and it still cannot be written: said again, FreeRADIUS left running');
+    same($w['asked_locked'], false, 'radius.php: configd asked with the configuration\'s lock let go, saved or not');
+    $w['configd'] = [];
+    $w['installed'] = false;
+    put_world($w);
+    [$rc, $answer, $text, $w] = radius('off');
+    same([$answer['status'], $answer['applied'], $w['configd']], ['absent', false, []],
+         'radius.php, os-freeradius taken out meanwhile: what is left to do still kept');
+    $w['installed'] = true;
+    $w['template'] = 'OK';
+    put_world($w);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['status'], $answer['error'], $answer['applied'], $answer['changes'], $w['saves'], $w['configd']],
+         ['ok', null, true, [], 1, [$step, 'freeradius stop', $step, 'freeradius start', 'freeradius status']],
+         'radius.php, a run once it can be written: FreeRADIUS given the change of before, though nothing changed since');
+    $w['configd'] = [];
+    put_world($w);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['status'], $answer['applied'], $w['configd']], ['ok', null, []], 'radius.php, the run after it: FreeRADIUS left alone again');
+    world(['template' => 'ERR', 'freeradius_on' => false]);
+    radius('sync');
+    $w = now_world();
+    $w['configd'] = [];
+    $w['template'] = 'OK';
+    put_world($w);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['applied'], $w['configd'], $answer['freeradius_running']], [true, ['freeradius stop', $step], null],
+         'radius.php, the same with FreeRADIUS off: stopped before its configuration says so, as its own Apply does, and not started');
+
+    /* FreeRADIUS not running after a change: asked again by each run until it does */
+    @unlink($tmp . '/db/radius.json');
+    world(['running' => false]);
+    radius('sync');
+    $w = now_world();
+    $w['configd'] = [];
+    put_world($w);
+    [$rc, $answer, $text, $w] = radius('sync');
+    same([$answer['status'], $answer['freeradius_running'], $w['configd'], $w['asked_locked']], ['ok', false, ['freeradius status'], false],
+         'radius.php, FreeRADIUS not running after the last change and still not: asked again, said again, not restarted');
+    $w['installed'] = false;
+    put_world($w);
+    [$rc, $answer] = radius('sync');
+    same([$answer['status'], $answer['freeradius_running']], ['absent', false],
+         'radius.php, os-freeradius taken out meanwhile: that FreeRADIUS was not running still kept, for the run that can ask it');
+    $w['installed'] = true;
+    $w['running'] = null;
+    put_world($w);
+    [$rc, $answer] = radius('sync');
+    same($answer['freeradius_running'], null, 'radius.php, no answer whether FreeRADIUS runs: not known, not "not running"');
+    world(['running' => false]);
+    radius('sync');
+    $w = now_world();
+    $w['running'] = true;
+    $w['configd'] = [];
+    put_world($w);
+    [$rc, $answer] = radius('sync');
+    [$rc, $again, $text, $w] = radius('sync');
+    same([$answer['freeradius_running'], $again['freeradius_running'], $w['configd']], [true, null, ['freeradius status']],
+         'radius.php, FreeRADIUS running again: said once, then not asked any more');
+
+    /* held off by the self-check */
+    $record = $tmp . '/selfcheck.json';
+    $hold = function ($off, $found = []) use ($record) {
+        file_put_contents($record, json_encode(['selfcheck' => 1, 'off' => $off, 'checks' => $found]));
+    };
+    world();
+    @unlink($tmp . '/db/radius.json');
+    radius('sync');
+    $kept = json_decode(file_get_contents($tmp . '/db/radius.json'), true);
+    $kept['held'] = ['openwisp-ap-hall' => ['point' => 'p1', 'since' => 1795160000]];
+    file_put_contents($tmp . '/db/radius.json', json_encode($kept));
+    $w = now_world();
+    $w['configd'] = [];
+    $w['events'] = [];
+    put_world($w);
+    $found = [
+        ['id' => 'freeradius', 'ok' => false, 'reason' => 'its client model has no secret'],
+        ['id' => 'other', 'ok' => false, 'reason' => 'not this part\'s'],
+        ['id' => 'contract', 'ok' => false, 'reason' => 'no configd action template reload'],
+    ];
+    $hold(['radius' => ['since' => 1, 'checks' => ['freeradius', 'contract']]], $found);
+    [$rc, $answer, $text, $w] = radius('off', '--fingerprint', 'f1', '--local', 'l1');
+    same([$rc, $answer['status'], $answer['installed'], $answer['error'], $answer['mode'], $answer['fingerprint'], $answer['local']],
+         [0, 'held', true, 'its client model has no secret; no configd action template reload', 'off', 'f1', 'l1'],
+         'radius.php, held off by the self-check: said, with what its checks found');
+    same([$w['events'], $w['saves'], $w['configd'], count($w['clients'])], [[], 1, [], 5],
+         'radius.php, held off: nothing locked, read, saved or asked - FreeRADIUS and its clients as they were');
+    same([$answer['clients'], $answer['points'], $answer['held']], [4, $kept['points'], $kept['held']],
+         'radius.php, held off: the clients still counted, each access point\'s state and those kept since when, as the last answer had them');
+    $hold(['radius' => ['since' => 1, 'checks' => ['freeradius']]]);
+    [$rc, $answer] = radius('sync');
+    same([$answer['status'], $answer['error']], ['held', 'failed: freeradius'], 'radius.php, held off, no reason beside the check: the check named');
+    $hold(['radius' => ['since' => 1, 'checks' => []]]);
+    [$rc, $answer] = radius('sync');
+    same([$answer['status'], $answer['error']], ['held', 'no reason kept in its record'], 'radius.php, held off, no check named: that said');
+    $w = now_world();
+    $w['installed'] = false;
+    put_world($w);
+    [$rc, $answer] = radius('sync');
+    same([$answer['status'], $answer['installed']], ['absent', false], 'radius.php, held off without os-freeradius: absent, not held');
+    $w['installed'] = true;
+    put_world($w);
+    $hold(['other' => ['since' => 1, 'checks' => []]]);
+    [$rc, $answer, $text, $w] = radius('off');
+    same([$answer['status'], $answer['clients'], names($w)], ['ok', 0, ['switches']],
+         'radius.php off, held no longer: the plugin\'s clients out, which it left while it was');
+    file_put_contents($record, '{"off": {"radius"');
+    [$rc, $answer] = radius('off');
+    same($answer['status'], 'ok', 'radius.php, a record that is not whole: nothing held');
+    @unlink($record);
+    world();
+    @unlink($tmp . '/db/radius.json');
+    radius('sync');
+    $w = now_world();
 
     /* an empty answer that worked: kept for an hour, then held back as more than half; Apply takes them out */
     $full = $w;

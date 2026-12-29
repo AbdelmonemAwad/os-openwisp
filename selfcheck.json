@@ -1,0 +1,40 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-openwisp",
+ "scripts": "openwisp",
+ "tag": "os-openwisp",
+ "title": "OpenWISP",
+ "location": "/ui/openwisp",
+ "status": "OpenWispSelfCheck",
+ "parts": {
+  "radius": {
+   "name": "the RADIUS clients in FreeRADIUS",
+   "label": "RADIUS clients",
+   "off": "FreeRADIUS is left as it is: no client is added, changed or taken out by the plugin. The access points are still read and shown.",
+   "looks": "Where os-freeradius is installed: its client model still holding the fields the plugin sets (enabled, name, secret, ip), its general settings the switch that says whether FreeRADIUS is on, and its template and configd actions the plugin goes through. Without os-freeradius there is nothing to look at, and that is no fault."
+  }
+ },
+ "contract": {},
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt",
+  "files:/usr/local/opnsense/mvc/app/models/OPNsense/Freeradius/Client.xml",
+  "files:/usr/local/opnsense/mvc/app/models/OPNsense/Freeradius/General.xml",
+  "classes:OPNsense\\Freeradius\\Client",
+  "classes:OPNsense\\Freeradius\\General",
+  "configd:freeradius start",
+  "configd:freeradius stop",
+  "configd:freeradius status",
+  "configd:template reload OPNsense/Freeradius",
+  "templates:OPNsense/Freeradius"
+ ],
+ "own": [
+  "src/etc/cron.d/openwisp",
+  "src/opnsense/scripts/openwisp/client.py",
+  "src/opnsense/scripts/openwisp/radius.php",
+  "src/opnsense/scripts/openwisp/settings.py",
+  "src/opnsense/scripts/openwisp/status.py",
+  "src/opnsense/mvc/app/library/OPNsense/OpenWISP/Radius.php"
+ ],
+ "warnings": "Also looked at, each a warning in the system log that switches nothing off: what else the plugin uses of\nOPNsense's, and its own files, the minute's cron entry and the scripts it runs among them (`own-files`).",
+ "models": ["OPNsense\\OpenWISP\\OpenWISP"]
+}

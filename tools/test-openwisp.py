@@ -12,28 +12,33 @@
 tests' own: an HTTPS server on the loopback with a certificate from a throwaway authority made here by
 openssl, answering with tools/fixtures - answers shaped after the serializers of openwisp-users 1.3.3,
 openwisp-controller 1.3.3 and openwisp-monitoring 1.3.0 as their source has them, not recorded from a
-running server (phase 0's W1 records those).
+running server.
 
-What is checked: the settings as config.xml holds them and the address as the model's mask takes it
-(the same table as tools/test-model.php); each request - the token in its header and nowhere else, no
-proxy, a redirect not followed, the certificate checked against the bundle alone and its name against
-the address; every failure by its code - a name not found, a refused connection, a timeout, the
-deadline, a certificate not trusted or for another name, 401, 403, 404, another status, an answer that is
-no JSON or too large; a server that sends its answer a byte at a time - its body cut at the deadline, its
-status line and headers by the wall clock (client.bounded()), a read and Test cut so at BOUND; the
-pages of a list asked by their number at the address in Settings, whatever its "next" link names, and a
-list longer than its bound kept cut there and said, not failed; a read - the organizations' names, the
-access points with their health, the open sessions as clients, each once however the list moved between
-its pages, the controller's list where the server has no monitoring module, the organizations not
-readable - kept with no device's key in it; a failure keeping the last answer beside the error, and
-another server's answer dropped; the system log told once, again after an hour, and at the end; the
-page's states, config.xml not read among them; the RADIUS step - from the last answer that worked, at
-once when this side changes (os-freeradius's sections as settings.py reads them), ten minutes after the
-last at the soonest when the server's answer changes, when a held client's hour is up and a read
-worked, at each Apply with --force, once an hour whatever the read gave, and off only while the plugin
-has clients; radius.php late holding the plugin's lock; one read at a time, and an Apply that found
-one under way done by the next minute's read; the removal's mark and its answer; the Test button; the
-command line, summary without the grids' rows.
+What is checked: the settings as config.xml holds them and the address as the model's mask takes it (the
+same table as tools/test-model.php); each request - the token in its header and nowhere else, no proxy, a
+redirect not followed, the certificate checked against the bundle alone and its name against the address;
+every failure by its code - a name not found, or none the resolver can be asked for, a refused
+connection, a timeout, the deadline, a certificate not trusted or for another name, 401, 403, 404,
+another status, an answer that is no JSON or too large; one no code is there for said in its own words; a
+server that sends its answer a byte at a time - its body cut at the deadline, its status line and headers
+by the wall clock (client.bounded()), a read and Test cut so at BOUND; the pages of a list asked by their
+number at the address in Settings, whatever its "next" link names, and a list longer than its bound kept
+cut there and said, not failed; a read - the organizations' names, the access points with their health,
+the open sessions as clients, each once however the list moved between its pages, the controller's list
+where the server has no monitoring module, the organizations not readable - kept with no device's key in
+it; a failure keeping the last answer beside the error, and another server's answer dropped; the system
+log told once, again after an hour, and at the end; the page's states, config.xml not read among them;
+the RADIUS step - from the last answer that worked, at once when this side changes (os-freeradius's
+sections as settings.py reads them), ten minutes after the last at the soonest when the server's answer
+changes, when a held client's hour is up and a read worked, at each Apply with --force, once an hour
+whatever the read gave, and off only while the plugin has clients or FreeRADIUS was not given the last
+change - by config.xml too, where os-freeradius came back or a configuration was restored - and once an
+hour at the most; at once where the self-check holds it off from now, or no longer; radius.php late
+holding the plugin's lock, one that ended without an answer said in PHP's own words, its failure and a
+FreeRADIUS that does not run in the system log; one read at a time, and an Apply that found one under way
+done by the next minute's read; the removal's mark and its answer, clients left where config.xml still
+has them or the self-check held its putting out; the Test button; the command line, summary without the
+grids' rows.
 
     python3 tools/test-openwisp.py"""
 import contextlib
@@ -57,6 +62,7 @@ SCRIPTS = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'openwisp')
 FIXTURES = os.path.join(ROOT, 'tools', 'fixtures')
 sys.dont_write_bytecode = True
 sys.path.insert(0, SCRIPTS)
+os.environ['SELFCHECK_RECORD'] = ''                     # no self-check record of the machine the tests run on
 
 import client                                           # noqa: E402
 import settings                                         # noqa: E402
@@ -249,8 +255,8 @@ def settings_tests(work):
           'among them, not the client the plugin made', conf, {
               'read': True, 'enabled': True, 'url': 'https://openwisp.example.com/', 'url_text': 'https://openwisp.example.com/',
               'token': TOKEN, 'timeout': 7, 'radius': True, 'radius_address': 'management_ip', 'radius_secret_set': True,
-              'freeradius': {'installed': False, 'on': True, 'others': [['switches', '192.0.2.128/25', True],
-                                                                        ['openwisp-server', '198.51.100.5', False]]}})
+              'freeradius': {'installed': False, 'on': True, 'mine': 1, 'others': [['switches', '192.0.2.128/25', True],
+                                                                                   ['openwisp-server', '198.51.100.5', False]]}})
     check('settings: os-freeradius installed where its model is', settings.settings(os.path.join(FIXTURES, 'config.xml'),
                                                                                   model=os.path.join(FIXTURES, 'config.xml'))['freeradius']['installed'], True)
     check('settings: the plugin\'s list read as Radius::listed() reads it',
@@ -349,6 +355,10 @@ def client_tests(server, trusted, other):
     check('an answer that is no JSON', raised(api.get, 'api/v1/x/'), ('answer', 200))
     server.answer('/api/v1/x/', b'\xff\xfe{}')
     check('an answer that is not UTF-8', raised(api.get, 'api/v1/x/'), ('answer', 200))
+    server.answer('/api/v1/x/', b'[' * 100000)
+    check('an answer nested without end', raised(api.get, 'api/v1/x/'), ('answer', 200))
+    server.answer('/api/v1/x/', b'[' * 100000, code=500)
+    check('the same with an error\'s status', raised(api.get, 'api/v1/x/'), ('http', 500))
     kept = client.MAX_BODY
     client.MAX_BODY = 1000
     try:
@@ -408,6 +418,11 @@ def client_tests(server, trusted, other):
               ('name', None))
     finally:
         socket.getaddrinfo = real
+    # names the model's mask takes and Python does not even ask the resolver for
+    odd = ('https://openwisp..example.com/', 'https://%s.example.com/' % ('a' * 64), 'https://.example.com/')
+    check('a name with an empty part, or one of more than 63 characters: said as a name not found',
+          [(settings.server_url(url) == url, raised(client.Client(url, TOKEN, 2, bundle=trusted).get, 'x/')) for url in odd],
+          [(True, ('name', None))] * 3)
 
     untrusted = client.Client(server.base(), TOKEN, 2, bundle=other)
     server.asked.clear()
@@ -732,6 +747,26 @@ def status_tests(server, trusted, work):
     check('the page: off', status.page(conf_for(server.base(), enabled=False), kept, None)['state'], 'off')
     check('the page: on without a token - not set', status.page(conf_for(server.base(), token=''), kept, None)['state'], 'unset')
     check('the page: on, nothing read yet - waiting', status.page(conf, None, None)['state'], 'waiting')
+    typed = conf_for('https://openwisp..example.com/')
+    got = [status.test(typed)['error'], status.read(typed)['error']]
+    check('a name no resolver can be asked for: Test and the read say so, each with its reason',
+          [(e['code'], bool(e['detail'])) for e in got], [('name', True)] * 2)
+    check('and the page shows it - not "waiting" for ever', status.page(typed, status.load(status.STATE), None)['state'], 'failing')
+    status.keep(status.STATE, kept)
+    real_read, real_count = status.read_server, status._count
+
+    def stops(*args, **kwargs):
+        raise RuntimeError('what nobody thought of')
+    status.read_server = status._count = stops
+    try:
+        got = [status.test(conf)['error'], status.read(conf)['error']]
+    finally:
+        status.read_server, status._count = real_read, real_count
+    check('an error no code is there for: said in its own words by Test and the read, the last answer kept',
+          ([(e['code'], e['detail']) for e in got], len(status.load(status.STATE)['points'])),
+          ([('stopped', 'RuntimeError: what nobody thought of')] * 2, 4))
+    status.keep(status.STATE, kept)
+    said.clear()
     check('the page: RADIUS off - no access point carries a RADIUS state',
           {p['radius'] for p in status.page(conf_for(server.base()), kept, status.load(status.RADIUS_STATE))['points']}, {''})
 
@@ -938,6 +973,133 @@ def status_tests(server, trusted, work):
     check('the page: a failed putting in order said', status.page(conf, status.load(status.STATE),
                                                                   status.load(status.RADIUS_STATE))['radius']['status'], 'failed')
 
+    def answers_with(answer, end=''):
+        """radius.php a stand-in that prints `answer`, kept as radius.php keeps its own where it is one."""
+        path = os.path.join(work, 'radius-answers')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\necho "$*" >> %s\ncat << "END"\n%s\nEND\n%s' % (
+                calls, json.dumps(answer) if isinstance(answer, dict) else answer, end))
+        os.chmod(path, 0o755)
+        status.RADIUS = path
+        if isinstance(answer, dict):
+            status.keep(status.RADIUS_STATE, answer)
+        reset_calls()
+
+    # what a PHP that stopped printed, where it prints it to its output; and what was known of before kept
+    fatal = 'PHP Fatal error:  Uncaught TypeError: count(): Argument #1 in /usr/local/opnsense/scripts/openwisp/radius.php:12'
+    answers_with('%s\nStack trace:\n#0 {main}\n  thrown in /usr/local/opnsense/scripts/openwisp/radius.php on line 12' % fatal, 'exit 255\n')
+    status.keep(status.RADIUS_STATE, {'status': 'failed', 'mode': 'sync', 'at': status.now(), 'clients': 3, 'installed': True,
+                                      'applied': False, 'freeradius_running': False})
+    got = status.radius('sync')
+    check('radius.php stopped by PHP: its error said, not the end of its trace, nor that this is no JSON', got['error'], fatal)
+    check('and what the next run has to do or to ask again stays', (got['applied'], got['freeradius_running'], got['clients']),
+          (False, False, 3))
+    said.clear()
+    answers_with({'status': 'failed', 'mode': 'sync', 'at': status.now(), 'clients': 3, 'installed': True, 'changes': [],
+                  'error': 'clients.client.name: a name is needed', 'freeradius_running': None})
+    status.radius('sync')
+    answers_with({'status': 'ok', 'mode': 'sync', 'at': status.now(), 'clients': 3, 'installed': True, 'changes': [],
+                  'error': None, 'freeradius_running': False})
+    status.radius('sync')
+    check('what radius.php could not do, and FreeRADIUS not running after it: in the system log too', said,
+          ['RADIUS clients could not be put in order: clients.client.name: a name is needed',
+           'FreeRADIUS is not running after a change of the RADIUS clients: its log is in Services: FreeRADIUS'])
+    said.clear()
+    for kept_so in ('absent', 'held'):
+        answers_with({'status': kept_so, 'mode': 'sync', 'at': status.now(), 'clients': 0, 'installed': kept_so == 'held',
+                      'changes': [], 'error': None, 'freeradius_running': False})
+        status.radius('sync')
+    check('an answer that did not ask FreeRADIUS and keeps what the last one found: not said again each hour', said, [])
+
+    # RADIUS clients off: taken out while config.xml has any, whatever the last answer counted
+    def with_clients(count, **changes):
+        there = dict({'installed': True, 'on': True, 'mine': count, 'others': []}, **changes)
+        return conf_for(server.base(), radius=False, freeradius=there)
+    status.RADIUS = stand_in
+    reset_calls()
+    status.forget(status.RADIUS_STATE)
+    status.run(with_clients(0), 'read')
+    check('no client of the plugin\'s in config.xml, no answer kept: no RADIUS step', radius_calls(), [])
+    status.run(with_clients(2, installed=False), 'read')
+    check('some, os-freeradius not installed: none either', radius_calls(), [])
+    status.run(with_clients(2), 'read')
+    check('a configuration restored with the plugin\'s clients in it, RADIUS clients off: taken out', radius_calls(), ['off'])
+    reset_calls()
+    status.run(with_clients(2), 'read')
+    check('still there after an off: not again within the hour', radius_calls(), [])
+    age_radius(3700)
+    status.run(with_clients(2), 'read')
+    check('and an hour on: again', radius_calls(), ['off'])
+    answers_with({'status': 'absent', 'mode': 'off', 'at': status.now(), 'clients': 0, 'installed': False, 'changes': []})
+    status.run(with_clients(2, installed=False), 'read')
+    check('turned off while os-freeradius was not installed: nothing more to do each minute', radius_calls(), [])
+    status.run(with_clients(2), 'read')
+    check('os-freeradius installed again, its clients still in config.xml: taken out at once', radius_calls(), ['off'])
+    undone = {'status': 'failed', 'mode': 'off', 'at': status.now(), 'clients': 0, 'installed': True, 'applied': False, 'changes': [],
+              'error': 'the configuration of FreeRADIUS was not written'}
+    answers_with(undone)
+    status.run(with_clients(0), 'read')
+    check('its clients taken out and FreeRADIUS not given it: not again within the hour', radius_calls(), [])
+    age_radius(3700)
+    status.run(with_clients(0), 'read')
+    check('an hour on: again, though config.xml has none', radius_calls(), ['off'])
+    view = status.page(with_clients(0), None, undone)['radius']
+    check('the page: that FreeRADIUS was not given it, for its line', (view['status'], view['applied'], view['clients']), ('failed', False, 0))
+
+    # radius.php held off by the self-check: FreeRADIUS left as it is, the plugin's clients with it
+    record = os.path.join(work, 'selfcheck.json')
+
+    def holds(off):
+        with open(record, 'w', encoding='utf-8') as handle:
+            json.dump({'off': {'radius': {'since': 1, 'checks': ['freeradius']}} if off else {}}, handle)
+
+    def held(mode):
+        # what radius.php keeps with its answer, held or not: what the clients would follow from
+        answers_with({'status': 'held', 'mode': mode, 'at': status.now(), 'clients': 3, 'installed': True, 'changes': [],
+                      'error': 'its client model has no secret', 'local': status.radius_local(on_conf),
+                      'fingerprint': status.radius_fingerprint(on_conf, status.load(status.STATE))})
+    os.environ['SELFCHECK_RECORD'] = record
+    off_conf = with_clients(3)
+    on_conf = dict(off_conf, radius=True)
+    holds(True)
+    held('sync')
+    status.run(off_conf, 'read')
+    check('RADIUS clients turned off while the self-check holds them: radius.php off', radius_calls(), ['off'])
+    held('off')
+    status.run(off_conf, 'read')
+    check('an off the self-check held: not tried again within the hour', radius_calls(), [])
+    age_radius(3700)
+    status.run(off_conf, 'read')
+    check('an off the self-check held, an hour on: tried again', radius_calls(), ['off'])
+    held('off')
+    holds(False)
+    status.run(off_conf, 'read')
+    check('an off the self-check holds no longer: done by the next read', radius_calls(), ['off'])
+    held('sync')
+    status.run(on_conf, 'read')
+    check('a sync the self-check holds no longer: the RADIUS step at once, what changed meanwhile not waiting for the hour',
+          radius_calls(), ['sync'])
+    holds(True)
+    held('sync')
+    status.run(on_conf, 'read')
+    check('a sync the self-check holds, nothing changed: not again within the hour', radius_calls(), [])
+    age_radius(0, status='ok')
+    status.run(on_conf, 'read')
+    check('the self-check holding from now: the RADIUS step at once, so that the page says so', radius_calls(), ['sync'])
+    reset_calls()
+    age_radius(0, status='failed')
+    status.run(on_conf, 'read')
+    check('a failure kept from before it: nothing each minute', radius_calls(), [])
+    held('off')
+    views = [status.page(c, status.load(status.STATE), status.load(status.RADIUS_STATE))['radius']
+             for c in (off_conf, dict(off_conf, enabled=False, radius=True), with_clients(2))]
+    check('the page, RADIUS clients off or the plugin off while the self-check holds the clients: what its line reads - '
+          'off, os-freeradius there, held, and the clients as config.xml has them now',
+          [(v['enabled'], v['installed'], v['status'], v['clients']) for v in views],
+          [(False, True, 'held', 3), (False, True, 'held', 3), (False, True, 'held', 2)])
+    status.RADIUS = stand_in
+    os.environ['SELFCHECK_RECORD'] = ''
+
     # the removal: RADIUS clients out, the answer gone, under the lock
     reset_calls()
     status.keep(status.STATE, {'server': server.base(), 'at': 1})
@@ -958,6 +1120,31 @@ def status_tests(server, trusted, work):
            status.removed(conf_for(server.base()), False, {'clients': 2})['left'],
            status.removed(conf, False, None)['left']],
           [False, False, True, False, False, True, True])
+    there = with_clients(2, installed=False)
+    check('and when the self-check held it, or config.xml still has them: os-freeradius not installed, or no answer at all',
+          [status.removed(conf, True, {'mode': 'off', 'status': 'held', 'clients': 3})['left'],
+           status.removed(conf, True, {'mode': 'off', 'status': 'held', 'clients': 0})['left'],
+           status.removed(there, True, {'mode': 'off', 'status': 'absent', 'clients': 0})['left'],
+           status.removed(there, True, {'mode': 'off', 'status': 'ok', 'clients': 0})['left'],
+           status.removed(there, False, None)['left']],
+          [True, False, True, True, True])
+
+    # its answer from config.xml as it is after the clients were taken out, not as it was before
+    status.forget(status.REMOVING)
+    reads = []
+    real_settings = settings.settings
+    for name, counts, want in (('taken out', (2, 0), False), ('left', (2, 2), True)):
+        turn = iter(counts)
+        settings.settings = lambda turn=turn: (reads.append(1), with_clients(next(turn)))[1]
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                status.main(['status.py', 'remove'])
+        finally:
+            settings.settings = real_settings
+        check('status.py remove, the clients %s: config.xml read again for its answer' % name,
+              (json.loads(out.getvalue())['left'], len(reads)), (want, 2))
+        reads.clear()
     status.forget(status.REMOVING)
 
 

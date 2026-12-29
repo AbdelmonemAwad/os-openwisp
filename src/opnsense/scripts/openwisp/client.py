@@ -112,9 +112,9 @@ def clean(value, size=200):
 
 def trust(bundle):
     """The TLS context: Python's own default for a client - the one urllib3 makes for requests on the same
-    Python, the library phase 0 planned on - with `bundle` the only authorities it trusts: the
-    certificate required and checked against them, its name against the address. From Python 3.13 that
-    holds OpenSSL's strict checks (urllib3 2.6 sets the same flags): a certificate RFC 5280 refuses - one
+    Python - with `bundle` the only authorities it trusts: the certificate required and checked against
+    them, its name against the address. From Python 3.13 that holds OpenSSL's strict checks (urllib3 2.6
+    sets the same flags): a certificate RFC 5280 refuses - one
     without an authority key identifier, say - is refused here as requests refuses it."""
     context = ssl.create_default_context(cafile=bundle)
     context.check_hostname = True
@@ -225,6 +225,10 @@ class Client:
             raise ReadError(*_reason(exc))
         except ReadError:
             raise
+        except UnicodeError as exc:
+            # a host name the resolver is not even asked for: a part of it empty, as in
+            # "openwisp..example.com", or longer than the 63 characters a name's part may have
+            raise ReadError('name', getattr(exc, 'reason', None) or str(exc))
         except (socket.timeout, TimeoutError) as exc:
             raise ReadError(*_reason(exc))
         except ssl.SSLError as exc:
@@ -235,7 +239,7 @@ class Client:
             raise ReadError('http', 'HTTP %d' % status, status)
         try:
             return json.loads(body.decode('utf-8'))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):       # the last: nested without end
             raise ReadError('answer', 'not JSON', status)
 
     def _http_error(self, exc):
