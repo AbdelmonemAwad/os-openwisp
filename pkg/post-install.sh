@@ -56,3 +56,18 @@ xgs)	echo "OpenWISP installed: the page is at XGS > OpenWISP" ;;
 own)	echo "OpenWISP installed: the page is at Services > OpenWISP" ;;
 *)	echo "OpenWISP installed; its menu file was not written: run /usr/local/opnsense/scripts/openwisp/place-menu.sh" ;;
 esac
+
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/openwisp.pkgsave \
+    /usr/local/etc/cron.d/openwisp-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-openwisp-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-openwisp-selfcheck.pkgsave
+# The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
+# transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
+# ended. install/install.sh runs the same.
+if [ -x /usr/local/opnsense/scripts/openwisp/selfcheck.py ]; then
+	/usr/sbin/daemon -f /usr/local/opnsense/scripts/openwisp/selfcheck.py --after install --wait > /dev/null 2>&1 || true
+fi
+# selfcheck: end

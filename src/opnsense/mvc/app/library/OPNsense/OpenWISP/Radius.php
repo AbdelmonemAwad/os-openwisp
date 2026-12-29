@@ -11,8 +11,8 @@
  * BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
  * rewording these lines, or presenting such a work without them, infringes the author's copyright.
  *
- * The access points of the OpenWISP server as clients (NAS) of os-freeradius (settled point 8b): the
- * optional RADIUS setting of the plan, so that the access points the server configures for
+ * The access points of the OpenWISP server as clients (NAS) of os-freeradius: the setting "RADIUS
+ * clients", off by default, so that the access points the server configures for
  * WPA-Enterprise ask OPNsense's FreeRADIUS. Written in config.xml through os-freeradius's own Client
  * model (OPNsense/freeradius/client, os-freeradius 1.10.3: enabled, name, secret, ip, require_ma), as
  * os-quota writes its alias through OPNsense's.

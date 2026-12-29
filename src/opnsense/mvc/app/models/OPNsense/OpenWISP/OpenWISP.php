@@ -20,8 +20,7 @@ use OPNsense\Base\Messages\Message;
 class OpenWISP extends BaseModel
 {
     /**
-     * Beside each field's own checks: on, a server and a token to read it with (settled point 12: off
-     * until a server is set); the address's port from 1 to 65535 and an IPv6 address in it that is one,
+     * Beside each field's own checks: on, a server and a token to read it with; the address's port from 1 to 65535 and an IPv6 address in it that is one,
      * as scripts/openwisp/settings.py reads it; RADIUS clients on, a secret to give them. A token or a
      * secret saved before counts: the page never shows them, and a save with the field empty keeps them.
      */

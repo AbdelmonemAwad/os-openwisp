@@ -271,8 +271,12 @@ namespace {
     check($found[1] === ['status', 'summary', 'refresh', 'test'] && $found[3] === ['status', 'summary', 'refresh', 'test'] &&
           array_unique($found[2]) === ['/usr/local/opnsense/scripts/openwisp/status.py'],
           'configd: status, summary, refresh and test, each status.py\'s command of the same name');
-    check(preg_match_all('/^errors:no$/m', $actions) === 4 && preg_match_all('/^type:script_output$/m', $actions) === 4 &&
-          preg_match_all('/^message:\S/m', $actions) === 4, 'configd: each errors:no, script_output and a message, as the standard asks');
+    /* and the self-check's, which the page does not ask for: selfcheck.py, os-xgs-npu's kit writes it */
+    check(preg_match_all('/^\[(\w+)\]$/m', $actions, $all) === 5 && $all[1][4] === 'selfcheck' &&
+          preg_match('/^\[selfcheck\]\ncommand:\/usr\/local\/opnsense\/scripts\/openwisp\/selfcheck\.py$/m', $actions) === 1,
+          'configd: beside them the self-check\'s alone, selfcheck.py');
+    check(preg_match_all('/^errors:no$/m', $actions) === 5 && preg_match_all('/^type:script_output$/m', $actions) === 5 &&
+          preg_match_all('/^message:\S/m', $actions) === 5, 'configd: each errors:no, script_output and a message, as the standard asks');
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);

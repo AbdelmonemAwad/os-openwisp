@@ -1,0 +1,195 @@
+{
+ "kit": 1,
+ "models": [
+  "OPNsense\\OpenWISP\\OpenWISP"
+ ],
+ "opnsense": [
+  {
+   "entry": "/usr/local/etc/rc.configure_plugins",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.d/configd",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/load_phalcon.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/run_migrations.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/firmware/register.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase::searchRecordsetBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::save",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::validate",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::serializeToConfig",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\BooleanField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\CSVListField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\IntegerField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\OptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\TextField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\UpdateOnlyTextField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::getForm",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::indexAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\Messages\\Message",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::lock",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::save",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::unlock",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "cron restart",
+   "part": null,
+   "section": "configd"
+  }
+ ],
+ "own": [
+  "/usr/local/etc/cron.d/openwisp",
+  "/usr/local/etc/cron.d/openwisp-selfcheck",
+  "/usr/local/etc/rc.syshook.d/start/50-openwisp-selfcheck",
+  "/usr/local/etc/rc.syshook.d/update/50-openwisp-selfcheck",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/OpenWISP/Radius.php",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/OpenWispSelfCheckStatus.php",
+  "/usr/local/opnsense/scripts/openwisp/client.py",
+  "/usr/local/opnsense/scripts/openwisp/radius.php",
+  "/usr/local/opnsense/scripts/openwisp/safemode.py",
+  "/usr/local/opnsense/scripts/openwisp/selfcheck.py",
+  "/usr/local/opnsense/scripts/openwisp/selfcheck_core.py",
+  "/usr/local/opnsense/scripts/openwisp/selfcheck_data.json",
+  "/usr/local/opnsense/scripts/openwisp/selfcheck_probe.php",
+  "/usr/local/opnsense/scripts/openwisp/settings.py",
+  "/usr/local/opnsense/scripts/openwisp/status.py",
+  "/usr/local/opnsense/service/conf/actions.d/actions_openwisp.conf"
+ ],
+ "parts": {
+  "radius": "the RADIUS clients in FreeRADIUS"
+ },
+ "plugin": "os-openwisp",
+ "record": "/var/db/os-openwisp/selfcheck.json",
+ "services": true,
+ "state_dir": "/var/db/os-openwisp",
+ "tag": "os-openwisp",
+ "title": "OpenWISP"
+}

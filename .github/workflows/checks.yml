@@ -54,6 +54,12 @@ jobs:
       - name: self-update.py takes a release only as signed
         run: python3 tools/test-self-update.py
 
+      # And how install/install.sh lays a release down: install/copy-files.sh, each file whole, and none of them
+      # where the disk has no room for all; the release keys the release holds and no other; and configd restarted
+      # though another plugin's install restarts it at that moment.
+      - name: A release's files laid down whole or not at all
+        run: python3 tools/test-copy-files.py
+
   plugin:
     name: openwisp
     runs-on: ubuntu-latest
@@ -219,3 +225,24 @@ jobs:
   # plugin-headers workflow, the same for every plugin.
   headers:
     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-headers.yml@main
+
+  # selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+  # The self-check at boot and after updates, and its safe mode (os-xgs-npu's docs/selfcheck.md): the kit's
+  # common part held to this plugin's settings - its hooks, its hourly look, its configd action, its line in
+  # OPNsense's status, the installers - with stand-ins; this plugin's own checks and what reads its safe mode.
+  selfcheck:
+    name: self-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The self-check's common part, held to this plugin
+        run: python3 tools/test-selfcheck-core.py
+
+      - name: This plugin's own checks, and what its safe mode switches off
+        run: python3 tools/test-selfcheck.py
+
+  # The kit's files here are the kit's: what os-xgs-npu's tools/selfcheck/generate.py writes from selfcheck.json.
+  selfcheck-kit:
+    uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-selfcheck.yml@main
+  # selfcheck: end

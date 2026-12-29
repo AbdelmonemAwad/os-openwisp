@@ -26,13 +26,7 @@ tools/check-private-data.py export-ignore
 tools/check-strings.py export-ignore
 tools/check-uninstall.sh export-ignore
 tools/fixtures/ export-ignore
-tools/test-install.py export-ignore
-tools/test-model.php export-ignore
-tools/test-mvc.php export-ignore
-tools/test-openwisp.py export-ignore
-tools/test-page.js export-ignore
-tools/test-radius.php export-ignore
-tools/test-self-update.py export-ignore
+tools/test-* export-ignore
 # README.md is left out too, as in os-blocklists since 2026-10-30: nothing on an appliance reads it.
 # LICENSE stays, the terms the code is given under.
 /README.md export-ignore
@@ -40,3 +34,12 @@ tools/test-self-update.py export-ignore
 # contract.json says what the plugin relies on in OPNsense, for os-xgs-npu's plugin-contract check;
 # nothing on an appliance reads it.
 /contract.json export-ignore
+
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check's settings, its tests and their fixtures: read from a checkout and in CI, never on an
+# appliance, so left out of the archive a release and an image are made from.
+/selfcheck.json export-ignore
+tools/test-selfcheck-core.py export-ignore
+tools/test-selfcheck.py export-ignore
+tools/fixtures/selfcheck-* export-ignore
+# selfcheck: end

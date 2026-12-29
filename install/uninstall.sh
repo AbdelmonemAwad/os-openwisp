@@ -15,6 +15,23 @@
 # /var/db/os-openwisp - what was read of the server. Nothing of it runs between its reads, and a read under
 # way is waited for. Kept: the settings in config.xml, as every OPNsense plugin keeps them.
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[o]penwisp/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-openwisp-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-openwisp-selfcheck \
+    /usr/local/etc/cron.d/openwisp-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/OpenWispSelfCheckStatus.php
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/openwisp.pkgsave \
+    /usr/local/etc/cron.d/openwisp-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-openwisp-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-openwisp-selfcheck.pkgsave
+# selfcheck: end
+
 # the read each minute first, so none starts; then, once a read under way has ended, the plugin's
 # RADIUS clients taken out and what was read taken away, while the scripts that do it are there - and
 # said when some may be left: status.py remove answers "left": true then

@@ -12,20 +12,20 @@
 
 As os-configaudit's test: the scripts are run with sh from a copy of the repository in which their
 absolute paths are moved into the temporary root - /usr/local, /var/db/os-openwisp, PHP's
-/var/lib/php/tmp and /var/lib/php/cache, the caches in /tmp - and stand-ins answer for what only a
-firewall has: service and configctl, each writing down how it was called, and the installed status.py
-where the removal runs it. What FreeBSD does otherwise is bridged in the copy: BSD's `cp -R dir/` copies
-what dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a stand-in
-gives GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left out by
-a stand-in.
+/var/lib/php/tmp and /var/lib/php/cache, the caches in /tmp, /usr/sbin/daemon, /bin/pkill - and stand-ins
+answer for what only a firewall has: service, configctl, daemon and pkill, each writing down how it was
+called, and the installed status.py where the removal runs it. What FreeBSD does otherwise is bridged in
+the copy: BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives GNU's mktemp; and install's -o
+root -g wheel, which a test run by anyone cannot take, is left out by a stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu goes
 (XGS 68 or Services), that nothing is copied when a file has a syntax error, configd and cron told, the
-page as PHP compiled it thrown away and no other page's, the read each minute's line, the removal taking
-the read out of cron first and then the plugin's RADIUS clients out (status.py remove) before its
-scripts go, and saying where to delete them when status.py answers that some may be left, a removal's
-mark that did not end taken away by an install, nothing of the plugin left by the removal and by the
-package's, and nothing done by the package's removal in an upgrade.
+self-check started after an install and one still waiting stopped before its files go, the page as PHP
+compiled it thrown away and no other page's, the read each minute's line, the removal taking the read out
+of cron first and then the plugin's RADIUS clients out (status.py remove) before its scripts go, and
+saying where to delete them when status.py answers that some may be left, a removal's mark that did not
+end taken away by an install, nothing of the plugin left by the removal and by the package's, and nothing
+done by the package's removal in an upgrade.
 
     python3 tools/test-install.py"""
 import os
@@ -84,12 +84,13 @@ class Box:
             text = open(path, encoding='utf-8').read()
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
             text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/var/lib/php/cache|/tmp/opnsense_|'
-                          r'/var/db/os-openwisp)', lambda m: self.fake + m.group(1), text)
-            text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
+                          r'/var/db/os-openwisp|/usr/sbin/daemon\b|/bin/pkill\b)', lambda m: self.fake + m.group(1), text)
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
         self.stub('configctl', 'echo "configctl $*" >> %s\necho OK' % self.calls)
         self.stub('service', 'echo "service $*" >> %s' % self.calls)
+        for tool in ('/usr/sbin/daemon', '/bin/pkill'):
+            self.write(self.fake + tool, '#!/bin/sh\necho "%s $*" >> %s\n' % (os.path.basename(tool), self.calls), 0o755)
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
         self.stub('install', 'a=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a="$a \'$1\'"; shift ;; '
@@ -219,15 +220,18 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: no Python compiled beside the tree\'s files', [f for f in box.plugin_files() if '__pycache__' in f], [])
     check('install.sh: the menu file placed, the caches cleared', (box.read(MENU), box.there(CACHES)), (menu_own, []))
     check('install.sh: the page as PHP compiled it thrown away, no other page\'s', box.there(COMPILED + [OTHER]), [OTHER])
-    check('install.sh: configd restarted, cron told; no server asked', box.called(),
-          ['service configd restart', 'configctl cron restart'])
+    started = 'daemon -f %s/usr/local/opnsense/scripts/openwisp/selfcheck.py --after install --wait' % box.fake
+    check('install.sh: configd restarted, cron told, the self-check started; no server asked', box.called(),
+          ['service configd restart', 'configctl cron restart', started])
     scripts = '/usr/local/opnsense/scripts/openwisp/'
     check('install.sh: the modes', [box.mode(p) for p in (
         scripts + 'status.py', scripts + 'settings.py', scripts + 'client.py', scripts + 'self-update.py', scripts + 'radius.php',
+        scripts + 'selfcheck.py', '/usr/local/etc/rc.syshook.d/start/50-openwisp-selfcheck',
+        '/usr/local/etc/rc.syshook.d/update/50-openwisp-selfcheck', '/usr/local/etc/cron.d/openwisp-selfcheck',
         scripts + 'place-menu.sh', scripts + 'i18n/ui/source.json', scripts + 'menu/own.xml', '/usr/local/etc/cron.d/openwisp',
         '/usr/local/opnsense/service/conf/actions.d/actions_openwisp.conf',
         '/usr/local/opnsense/mvc/app/library/OPNsense/OpenWISP/Radius.php', scripts + 'release-keys/xgs-release-key-13ed7f86.pub')],
-        [0o755, 0o755, 0o755, 0o755, 0o755, 0o755, 0o644, 0o644, 0o644, 0o644, 0o644, 0o644])
+        [0o755] * 5 + [0o755, 0o755, 0o755, 0o644] + [0o755, 0o644, 0o644, 0o644, 0o644, 0o644, 0o644])
     check('install.sh: the state directory, 0750', box.mode(STATE), 0o750)
     check('install.sh: the commit recorded for the self-update',
           '"commit": "%s"' % COMMIT in (box.read(SHARE + '/installed.json') or ''), True)
@@ -261,8 +265,9 @@ with tempfile.TemporaryDirectory() as tmp:
     box.status_stand_in()
     box.forget()
     rc, out = box.run('install/uninstall.sh')
-    check('uninstall.sh: the read out of cron first, then status.py remove - the RADIUS clients out - then configd',
-          box.called(), ['configctl cron restart', 'status.py remove', 'service configd restart'])
+    ended = 'pkill -f %s/usr/local/opnsense/scripts/[o]penwisp/selfcheck' % box.fake
+    check('uninstall.sh: a self-check ended, the read out of cron, then status.py remove - the RADIUS clients out - '
+          'then configd', box.called(), [ended, 'configctl cron restart', 'status.py remove', 'service configd restart'])
     check('uninstall.sh: nothing of the plugin left - files, menu, state, compiled page', box.plugin_files(), [])
     check('uninstall.sh: another page as PHP compiled it left', box.there([OTHER]), [OTHER])
     check('uninstall.sh: said', (rc, out.strip().splitlines()[-1]), (0, 'OpenWISP removed; its settings stay in config.xml'))
@@ -292,8 +297,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-install.sh: the mark of a removal that did not end taken away', box.there([STATE + '/removing']), [])
     check('post-install.sh: the menu placed, said', (rc, box.read(MENU) == menu_own, out.strip().splitlines()[-1]),
           (0, True, 'OpenWISP installed: the page is at Services > OpenWISP'))
-    check('post-install.sh: configd, cron; the compiled page thrown away; the state directory',
-          (box.called(), box.there(COMPILED), box.mode(STATE)), (['service configd restart', 'configctl cron restart'], [], 0o750))
+    check('post-install.sh: configd, cron, the self-check; the compiled page thrown away; the state directory',
+          (box.called(), box.there(COMPILED), box.mode(STATE)),
+          (['service configd restart', 'configctl cron restart', started], [], 0o750))
     box.status_stand_in()
     box.forget()
     rc, out = box.run('pkg/pre-deinstall.sh', env={'PKG_UPGRADE': 'true'})
@@ -321,8 +327,9 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
     check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, the state, the '
           'self-update\'s files, the compiled page', box.plugin_files(), [])
-    check('post-deinstall.sh: configd and cron told, said', (box.called(), out.strip().splitlines()[-1]),
-          (['service configd restart', 'configctl cron restart'], 'OpenWISP removed; its settings stay in config.xml'))
+    check('post-deinstall.sh: a self-check still waiting ended, configd and cron told, said',
+          (box.called(), out.strip().splitlines()[-1]),
+          ([ended, 'service configd restart', 'configctl cron restart'], 'OpenWISP removed; its settings stay in config.xml'))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

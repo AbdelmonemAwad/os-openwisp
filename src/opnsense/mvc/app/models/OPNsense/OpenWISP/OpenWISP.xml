@@ -19,14 +19,14 @@
             radius.php reads the secret through this model, so the names are not free.
         -->
         <general>
-            <!-- Off by default (settled point 12): nothing is asked of a server until it is on, with an
+            <!-- Off by default: nothing is asked of a server until it is on, with an
                  address and a token - which OpenWISP.php asks for while it is on. -->
             <enabled type="BooleanField">
                 <Required>Y</Required>
                 <Default>0</Default>
             </enabled>
             <!-- The server's address: https only, its certificate checked against System: Trust
-                 (settled point 6) - a host, its port where it has one, a path where OpenWISP is served
+                 - a host, its port where it has one, a path where OpenWISP is served
                  under one; no user, query or fragment (settings.py server_url() reads it the same). -->
             <url type="TextField">
                 <Required>N</Required>
@@ -34,7 +34,7 @@
                 <ValidationMessage>An https address: https://openwisp.example.com, https://192.0.2.10:8443 or https://[2001:db8::10]/openwisp.</ValidationMessage>
             </url>
             <!-- The API token of an account that manages the organizations to show, with view
-                 permissions only (settled points 4 and 5): kept in config.xml, never shown - an empty
+                 permissions only: kept in config.xml, never shown - an empty
                  field at a save keeps the one there. -->
             <token type="UpdateOnlyTextField">
                 <Required>N</Required>
@@ -49,7 +49,7 @@
                 <MaximumValue>30</MaximumValue>
                 <ValidationMessage>Seconds, from 2 to 30.</ValidationMessage>
             </timeout>
-            <!-- The plan's optional RADIUS setting (settled point 8b): the access points made clients of
+            <!-- The optional RADIUS setting: the access points made clients of
                  os-freeradius, so the server's access points can use this firewall's RADIUS. Off by
                  default. -->
             <radius type="BooleanField">

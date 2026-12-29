@@ -177,7 +177,26 @@
         function radius_line(data) {
             const r = data.radius || {};
             if (!r.enabled) {
+                /* turned off, and the plugin's clients still in FreeRADIUS: the self-check has it left as it is
+                   (radius.php 'held'), or taking them out failed, or FreeRADIUS was not given it. cron's next off
+                   (status.py off_due()) takes them out - within the hour, or after a later check passed */
+                if (r.installed && r.status === 'held' && r.clients > 0) {
+                    return [true, plain("{{ lang._('RADIUS: %s access points stay clients of Services: FreeRADIUS, which the self-check leaves as it is until a later check passes; they are taken out within the hour after that.') }}").replace('%s', count(r.clients))
+                        + ' ' + plain("{{ lang._('The check looks again within the hour; each look, and what it found, is in the system log under os-openwisp.') }}")];
+                }
+                if (r.status === 'failed' && (r.clients > 0 || r.applied === false)) {
+                    return [true, plain("{{ lang._('RADIUS clients could not be put in order:') }}") + ' ' + plain(r.error)];
+                }
                 return [false, plain("{{ lang._('RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.') }}"), true];
+            }
+            /* held off by the self-check (radius.php 'held'), os-freeradius there: what its check found, as one
+               sentence, and where each look of the check is - its lines in the system log, under the plugin's
+               name, one look an hour while a part is off (cron.d/openwisp-selfcheck) */
+            if (r.installed && r.status === 'held') {
+                const found = plain(r.error || '').replace(/[\s.;]+$/, '');
+                return [true, plain("{{ lang._('RADIUS clients is on, but the self-check switched it off until a later check passes: os-freeradius is installed, and FreeRADIUS is left as it is - no client added, changed or taken out. What the check found:') }}")
+                    + (found ? ' ' + found + '.' : '')
+                    + ' ' + plain("{{ lang._('The check looks again within the hour; each look, and what it found, is in the system log under os-openwisp.') }}")];
             }
             if (r.installed === false) {
                 return [true, plain("{{ lang._('RADIUS clients is on, but os-freeradius is not installed, so no access point is made a client: it is in System: Firmware: Plugins.') }}")];
@@ -217,14 +236,15 @@
         }
 
         /*
-         * Four cards (phase 0's): the server - its state, and the time of the read or its error, the
-         * plan's clear message when it does not answer - then the access points with the healthy ones,
+         * Four cards: the server - its state, and the time of the read or its error, in clear words
+         * when it does not answer - then the access points with the healthy ones,
          * those with a problem or critical, and the clients now. A server without openwisp-monitoring
          * gives the access points only.
          */
         function draw(data) {
             const $cards = $('#ow-cards').empty();
-            if (!data || !data.state || data.state === 'unreadable') {
+            /* an Apply whose call failed hands the request itself, whose `state` is a function */
+            if (!data || typeof data.state !== 'string' || data.state === 'unreadable') {
                 $cards.append(card('bad', 'fa-server', "{{ lang._('Server') }}", "{{ lang._('Its status could not be read.') }}",
                     data && data.error ? failure(data.error) : ''));
                 $.each(['#ow-busy', '#ow-read', '#ow-stale', '#ow-orgs', '#ow-truncated', '#ow-radius', '#ow-noclients',

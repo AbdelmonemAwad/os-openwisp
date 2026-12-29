@@ -11,7 +11,7 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 """The access points of the OpenWISP server in Settings, their state and their Wi-Fi clients, read
-from its REST API and kept for the page (the plan's reader).
+from its REST API and kept for the page.
 
     status.py read       cron's, each minute: the server read where the plugin is on, its answer kept
                          in /var/db/os-openwisp/state.json; off, what was kept is taken away
@@ -30,7 +30,7 @@ the next minute's read does what it would have done; its answer says so (busy). 
 `removing`, and no read starts after it: the package's files - cron's line among them - go only after
 its pre-deinstall has run.
 
-A read is three questions, each a list in pages of 100 (phase 0's Q1, settled point 2: OpenWISP 24.11
+A read is three questions, each a list in pages of 100 (OpenWISP 24.11
 or later): the organizations the account manages, for their names; the access points with their health
 from openwisp-monitoring (its list carries the controller's fields too, so the controller's own list is
 asked only where the server has no monitoring module); the Wi-Fi sessions still open, for the clients.
@@ -38,7 +38,7 @@ Each device's own key - the secret it fetches its configuration with - is in bot
 record here copies it, nor anything not named below.
 
 A server that does not answer leaves the last answer as it was, with the error and its time beside it;
-the page shows both (the plan's acceptance). Each command exits 0, and each but cron's read prints one
+the page shows both. Each command exits 0, and each but cron's read prints one
 JSON answer.
 
 With "RADIUS clients" on in Settings, the access points are made clients of os-freeradius (radius.php)
@@ -47,6 +47,8 @@ in ten minutes - at once when this side changes (the owner's entries in Services
 FreeRADIUS on or off, os-freeradius installed), at each Apply, and once an hour; with it off, or the
 plugin off, the plugin's clients are taken out. radius.php's brake keeps a client whose access point
 the answer no longer has for an hour, and takes none out when more than half would go, until Apply.
+While the self-check (selfcheck.py) holds the RADIUS clients off, radius.php changes nothing in
+FreeRADIUS and says so; what waited for it is done by the first read after.
 """
 
 import datetime
@@ -65,6 +67,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import client                                       # noqa: E402
+import safemode                                     # noqa: E402
 import settings                                     # noqa: E402
 
 STATE_DIR = '/var/db/os-openwisp'
@@ -360,6 +363,12 @@ def tell(old, new):
     return {}
 
 
+def unforeseen(exc):
+    """An error no code is there for, in its own words, which the page shows as they are: cron's output
+    goes nowhere, and a page that says "waiting" for ever tells nobody why."""
+    return {'code': 'stopped', 'detail': text('%s: %s' % (type(exc).__name__, exc), 300), 'status': None}
+
+
 def read(conf, clock=time.monotonic, bundle=None):
     """One read, kept: the new answer, or the last one with the error beside it. The caller holds the
     lock."""
@@ -381,6 +390,8 @@ def read(conf, clock=time.monotonic, bundle=None):
             found = read_server(conf, clock=clock, bundle=bundle)
     except client.ReadError as exc:
         new['error'] = dict(exc.as_dict(), at=started)
+    except Exception as exc:
+        new['error'] = dict(unforeseen(exc), at=started)
     else:
         new.update({'at': started, 'ok': True, 'monitoring': found['monitoring'],
                     'organizations_error': found['organizations_error'], 'points': found['points'],
@@ -451,6 +462,8 @@ def radius_local(conf):
 def radius_due(conf, state, kept, at):
     """Whether radius.php is to run after cron's read, RADIUS clients on. It works from the last answer
     that worked, whatever this read gave, so a failed read changes nothing on its own; but:
+    - the self-check switched the RADIUS clients off since the last one that worked, so that the page
+      says so and why; or it held the last one and holds them no longer: at once;
     - this side changed - an entry of the owner's added at an access point's address, which stops
       FreeRADIUS until the plugin's own is out; FreeRADIUS switched on; os-freeradius installed: at once;
     - a client kept while its access point is missing has had its hour, and the read worked;
@@ -461,6 +474,8 @@ def radius_due(conf, state, kept, at):
     if not (state or {}).get('at'):
         return False
     if kept is None or kept.get('mode') != 'sync':
+        return True
+    if kept.get('status') == ('held' if safemode.off('radius') is None else 'ok'):
         return True
     last = kept.get('at') or 0
     if at < last or at - last >= RESAY:
@@ -473,13 +488,28 @@ def radius_due(conf, state, kept, at):
     return kept.get('fingerprint') != radius_fingerprint(conf, state) and at - last >= SETTLE
 
 
-def off_due(kept, at):
-    """Whether cron is to run radius.php off: while the plugin has clients, and not again within the hour
-    of an off that failed."""
-    if not (kept and kept.get('clients')):
+def off_due(conf, kept, at):
+    """Whether cron is to run radius.php off: while the plugin has clients in FreeRADIUS - radius.php's
+    last answer counted them, or config.xml holds them, as after os-freeradius was taken out and
+    installed again, or a configuration restored - or FreeRADIUS was not given the last change. Not
+    again within the hour of an off, whatever it answered, but where it found no os-freeradius and
+    that is installed now, or the self-check held it and holds it no longer."""
+    kept = kept or {}
+    there = conf.get('freeradius') or {}
+    if not (kept.get('clients') or (there.get('installed') and there.get('mine')) or kept.get('applied') is False):
         return False
-    last = kept.get('at') or 0
-    return not (kept.get('status') == 'failed' and kept.get('mode') == 'off' and 0 <= at - last < RESAY)
+    if kept.get('mode') != 'off' or not 0 <= at - (kept.get('at') or 0) < RESAY:
+        return True
+    return (kept.get('status') == 'absent' and bool(there.get('installed'))) or \
+        (kept.get('status') == 'held' and safemode.off('radius') is None)
+
+
+def last_words(printed):
+    """What a PHP that gave no answer said, in one line: the one that names its error - PHP writes a
+    trace after it, to its output or its errors as it is set - or else its last."""
+    lines = [line.strip() for line in (printed or '').splitlines() if line.strip()]
+    named = [line for line in lines if 'Fatal error' in line or 'Parse error' in line]
+    return (named or lines[-1:] or [''])[0][:300]
 
 
 def radius(mode, mark='', lock=None, local='', force=False):
@@ -503,21 +533,25 @@ def radius(mode, mark='', lock=None, local='', force=False):
             # ends on its own, keeps its answer and holds the lock until then; this one says it was late.
             detail = 'radius.php did not answer within %d s; it is left to end on its own' % RADIUS_WAIT
         else:
+            detail = last_words(out) or last_words(err)
             lines = (out or '').strip().splitlines()
-            found = json.loads(lines[-1]) if lines else None
-            detail = (err or '').strip()[-300:]
-    except (OSError, ValueError) as exc:
-        found = None
+            try:
+                found = json.loads(lines[-1]) if lines else None
+            except ValueError:
+                found = None
+    except OSError as exc:
         detail = str(exc)
     if not isinstance(found, dict):
         say('RADIUS clients could not be put in order: %s' % (text(detail) or 'no answer'), syslog.LOG_WARNING)
         # kept as radius.php would have kept its answer, so the page says it and cron's next try waits
         # for a change or the hour, as after an answer; the clients being as they were, what was known of
-        # them - each access point's, those held and since when - stays
+        # them - each access point's, those held and since when - stays, and so does what the next one
+        # has to do or to ask again
         before = load(RADIUS_STATE) or {}
         found = {'status': 'failed', 'mode': mode, 'at': now(), 'fingerprint': mark, 'local': local,
                  'error': text(detail) or 'no answer', 'installed': before.get('installed'),
-                 'freeradius_on': before.get('freeradius_on'), 'clients': before.get('clients', 0),
+                 'freeradius_on': before.get('freeradius_on'), 'freeradius_running': before.get('freeradius_running'),
+                 'applied': before.get('applied'), 'clients': before.get('clients', 0),
                  'points': before.get('points') if isinstance(before.get('points'), dict) else {},
                  'held': before.get('held') if isinstance(before.get('held'), dict) else {}, 'changes': []}
         try:
@@ -527,6 +561,11 @@ def radius(mode, mark='', lock=None, local='', force=False):
         return found
     for change in found.get('changes') or []:
         say('RADIUS clients: %s' % text(change))
+    if found.get('status') == 'failed':
+        say('RADIUS clients could not be put in order: %s' % (text(found.get('error')) or 'no reason given'), syslog.LOG_WARNING)
+    # the other answers did not ask it: they keep what the last one that did found
+    if found.get('freeradius_running') is False and found.get('status') in ('ok', 'failed'):
+        say('FreeRADIUS is not running after a change of the RADIUS clients: its log is in Services: FreeRADIUS', syslog.LOG_WARNING)
     return found
 
 
@@ -574,16 +613,20 @@ def page(conf, state, kept, at=None):
 def radius_view(conf, kept, points):
     """The RADIUS line and column: on or off, os-freeradius there or not, how many access points are its
     clients, and for each one that is not, why (radius.php's answer, kept in radius.json); and what its
-    last putting in order left to say - FreeRADIUS not running after it, clients kept while their access
-    points are missing (held) or because more than half would have gone (blocked), entries of the
-    owner's named as the plugin's own (foreign)."""
+    last putting in order left to say - FreeRADIUS not given the change (applied false) or not running
+    after it, clients kept while their access points are missing (held) or because more than half would
+    have gone (blocked), entries of the owner's named as the plugin's own (foreign)."""
     view = {'enabled': bool(settings.usable(conf) and conf['radius']), 'installed': None, 'clients': 0,
             'at': None, 'status': None, 'error': None, 'address': conf['radius_address'], 'freeradius_on': None,
-            'freeradius_running': None, 'held': 0, 'blocked': 0, 'foreign': [], 'secret': conf['radius_secret_set']}
+            'freeradius_running': None, 'applied': None, 'held': 0, 'blocked': 0, 'foreign': [],
+            'secret': conf['radius_secret_set']}
     states = {}
     if kept:
-        for key in ('installed', 'clients', 'at', 'status', 'error', 'freeradius_on', 'freeradius_running', 'blocked'):
+        for key in ('installed', 'clients', 'at', 'status', 'error', 'freeradius_on', 'freeradius_running', 'applied', 'blocked'):
             view[key] = kept.get(key, view[key])
+        if view['status'] == 'held':
+            # left as they are by the self-check: how many, as config.xml has them now
+            view['clients'] = (conf.get('freeradius') or {}).get('mine', 0)
         view['held'] = len(kept.get('held')) if isinstance(kept.get('held'), dict) else 0
         view['blocked'] = view['blocked'] if isinstance(view['blocked'], int) and not isinstance(view['blocked'], bool) else 0
         view['foreign'] = [text(n, 64) for n in kept.get('foreign') or [] if isinstance(n, str)][:20]
@@ -638,6 +681,8 @@ def test(conf, clock=time.monotonic, bundle=None):
             out['ok'] = True
     except client.ReadError as exc:
         out['error'] = exc.as_dict()
+    except Exception as exc:
+        out['error'] = unforeseen(exc)
     return out
 
 
@@ -673,14 +718,14 @@ def run(conf, command):
         local = radius_local(conf)
         if command == 'remove' or not settings.usable(conf):
             forget(STATE)
-            if command != 'read' or off_due(kept, now()):
+            if command != 'read' or off_due(conf, kept, now()):
                 radius('off', lock=lock, local=local)
             return True
         state = read(conf)
         if conf['radius']:
             if apply or radius_due(conf, state, kept, now()):
                 radius('sync', radius_fingerprint(conf, state), lock=lock, local=local, force=apply)
-        elif apply or off_due(kept, now()):
+        elif apply or off_due(conf, kept, now()):
             radius('off', lock=lock, local=local)
         return True
 
@@ -705,7 +750,7 @@ def main(argv):
         if command == 'read':
             return 0
         if command == 'remove':
-            print(json.dumps(removed(conf, mine, load(RADIUS_STATE))))
+            print(json.dumps(removed(settings.settings(), mine, load(RADIUS_STATE))))
             return 0
     answer = page(conf, load(STATE), load(RADIUS_STATE))
     if command == 'refresh' and not mine:
@@ -719,13 +764,16 @@ def main(argv):
 
 def removed(conf, mine, kept):
     """The removal's answer: whether it had the lock, and whether clients of the plugin's may be left
-    in Services: FreeRADIUS - its putting out failed, or it never ran because a read held the lock and
-    there were clients, or RADIUS clients were on. The removal's scripts say so where they are."""
+    in Services: FreeRADIUS - config.xml, read again after it (`conf`), still holds some, as where
+    os-freeradius is not installed; or its putting out failed, or the self-check held it; or it never
+    ran because a read held the lock and there were clients, or RADIUS clients were on. The removal's
+    scripts say so where they are."""
     kept = kept or {}
+    there = (conf.get('freeradius') or {}).get('mine', 0) > 0
     if mine:
-        left = kept.get('mode') == 'off' and kept.get('status') == 'failed' and kept.get('clients', 1) != 0
+        left = there or (kept.get('mode') == 'off' and kept.get('status') in ('failed', 'held') and kept.get('clients', 1) != 0)
     else:
-        left = bool(conf['radius'] or kept.get('clients'))
+        left = bool(there or conf['radius'] or kept.get('clients'))
     return {'removed': mine, 'left': left, 'radius': kept or None}
 
 
