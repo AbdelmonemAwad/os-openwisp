@@ -328,6 +328,10 @@ function status(data) {
 
 const at = 1795162530;
 const when = new Date(at * 1000).toLocaleString();
+/* A date or the server's own words are one piece in a line that runs from right to left: marked so in a card's text,
+   and an element of its own anywhere else. */
+const whole = t => '\u2068' + t + '\u2069';
+const bdi = t => '<bdi>' + t + '</bdi>';
 const base = {
     state: 'connected', enabled: true, read: true, url: 'https://openwisp.example.com/', now: at + 20, at: at, tried: at, took: 0.4,
     error: null, monitoring: true, organizations_error: null, truncated: false,
@@ -338,7 +342,7 @@ const base = {
 status(base);
 check('connected: four cards - the server green with the read\'s time, the access points with the healthy, '
     + 'one critical (red), the clients', cards(), [
-    {cls: 'ok', key: 'Server', value: 'connected', sub: 'read at ' + when},
+    {cls: 'ok', key: 'Server', value: 'connected', sub: 'read at ' + whole(when)},
     {cls: '', key: 'Access points', value: '4', sub: '1 healthy'},
     {cls: 'bad', key: 'Problem or critical', value: '2', sub: '1 critical · 1 with a problem'},
     {cls: '', key: 'Clients now', value: '3', sub: 'on 2 access points'}]);
@@ -360,21 +364,21 @@ status(Object.assign({}, base, {counts: Object.assign({}, base.counts, {critical
 check('none with a problem: green, 0', [cards()[2].cls, cards()[2].value], ['ok', '0']);
 
 const failures = [
-    [{code: 'token', detail: 'Invalid token.', status: 401}, 'Server refused the token: Invalid token.'],
-    [{code: 'forbidden', detail: '', status: 403}, 'Account may not see this - it is to manage the organizations, with permission to view them: HTTP 403'],
-    [{code: 'missing', detail: 'Not found.', status: 404}, 'No OpenWISP API at this address - check its path: Not found.'],
-    [{code: 'redirect', detail: 'https://login.example.com/', status: 302}, 'Server answered with a redirect, which is not followed - give the address it answers at: https://login.example.com/'],
-    [{code: 'certificate', detail: 'self-signed certificate', status: null}, 'Server\'s certificate is not trusted - System: Trust: Authorities is to hold the root authority of its chain, and the address is to carry the name in it: self-signed certificate'],
+    [{code: 'token', detail: 'Invalid token.', status: 401}, 'Server refused the token: ' + whole('Invalid token.')],
+    [{code: 'forbidden', detail: '', status: 403}, 'Account may not see this - it is to manage the organizations, with permission to view them: ' + whole('HTTP 403')],
+    [{code: 'missing', detail: 'Not found.', status: 404}, 'No OpenWISP API at this address - check its path: ' + whole('Not found.')],
+    [{code: 'redirect', detail: 'https://login.example.com/', status: 302}, 'Server answered with a redirect, which is not followed - give the address it answers at: ' + whole('https://login.example.com/')],
+    [{code: 'certificate', detail: 'self-signed certificate', status: null}, 'Server\'s certificate is not trusted - System: Trust: Authorities is to hold the root authority of its chain, and the address is to carry the name in it: ' + whole('self-signed certificate')],
     [{code: 'timeout', detail: '', status: null}, 'Server did not answer in time.'],
-    [{code: 'name', detail: 'Name does not resolve', status: null}, 'Server\'s name could not be resolved: Name does not resolve'],
-    [{code: 'refused', detail: 'Connection refused', status: null}, 'Server refused the connection: Connection refused'],
-    [{code: 'connect', detail: 'No route to host', status: null}, 'Server could not be reached: No route to host'],
-    [{code: 'tls', detail: 'WRONG_VERSION_NUMBER', status: null}, 'TLS connection failed: WRONG_VERSION_NUMBER'],
-    [{code: 'http', detail: 'HTTP 500', status: 500}, 'Server answered with an error: HTTP 500'],
-    [{code: 'answer', detail: 'not JSON', status: 200}, 'Server\'s answer could not be read: not JSON'],
-    [{code: 'large', detail: '8388608 bytes or more', status: null}, 'Server\'s answer is larger than a read takes: 8388608 bytes or more'],
+    [{code: 'name', detail: 'Name does not resolve', status: null}, 'Server\'s name could not be resolved: ' + whole('Name does not resolve')],
+    [{code: 'refused', detail: 'Connection refused', status: null}, 'Server refused the connection: ' + whole('Connection refused')],
+    [{code: 'connect', detail: 'No route to host', status: null}, 'Server could not be reached: ' + whole('No route to host')],
+    [{code: 'tls', detail: 'WRONG_VERSION_NUMBER', status: null}, 'TLS connection failed: ' + whole('WRONG_VERSION_NUMBER')],
+    [{code: 'http', detail: 'HTTP 500', status: 500}, 'Server answered with an error: ' + whole('HTTP 500')],
+    [{code: 'answer', detail: 'not JSON', status: 200}, 'Server\'s answer could not be read: ' + whole('not JSON')],
+    [{code: 'large', detail: '8388608 bytes or more', status: null}, 'Server\'s answer is larger than a read takes: ' + whole('8388608 bytes or more')],
     [{code: 'deadline', detail: '', status: null}, 'Read took longer than 40 seconds.'],
-    [{code: 'bundle', detail: 'No such file', status: null}, 'System\'s certificate bundle could not be read: No such file'],
+    [{code: 'bundle', detail: 'No such file', status: null}, 'System\'s certificate bundle could not be read: ' + whole('No such file')],
     [{code: 'other', detail: 'its own words', status: null}, 'its own words']];
 check('failing: the server red, each failure by its code in the page\'s words, the server\'s own after them',
     failures.map(function (f) {
@@ -386,13 +390,16 @@ check('failing: the server red, each failure by its code in the page\'s words, t
 status(Object.assign({}, base, {state: 'failing', error: {code: 'timeout', detail: '', status: null, at: at + 60}}));
 check('failing with an answer kept: its figures, and the line that it is the read of then', [cards()[1].value, shown('ow-stale')],
     ['4', 'Shown: the read of ' + when + ' - the server has not answered since.']);
+check('the time and the server\'s name in the lines: each an element of its own, no mark in the text', [element('ow-stale').inner,
+    element('ow-read').inner, /[\u2066-\u2069]/.test(shown('ow-stale') + shown('ow-read'))],
+    ['Shown: the read of ' + bdi(when) + ' - the server has not answered since.', 'Read from ' + bdi('openwisp.example.com') + ' every minute.', false]);
 status(Object.assign({}, base, {state: 'failing', at: null, monitoring: null, error: {code: 'refused', detail: 'Connection refused', status: null},
     counts: {points: 0, clients: 0, with_clients: 0, ok: null, problem: null, critical: null, unknown: null, deactivated: null}}));
 check('failing with nothing read yet: no figures, no old-read line', [cards().slice(1).map(c => [c.cls, c.value, c.sub]), shown('ow-stale')],
     [[['', '-', ' '], ['', '-', ' '], ['', '-', ' ']], null]);
 
 status(Object.assign({}, base, {state: 'late'}));
-check('late: the server amber', [cards()[0].cls, cards()[0].value, cards()[0].sub], ['warn', 'late', 'no read since ' + when]);
+check('late: the server amber', [cards()[0].cls, cards()[0].value, cards()[0].sub], ['warn', 'late', 'no read since ' + whole(when)]);
 status(Object.assign({}, base, {state: 'waiting', at: null}));
 check('waiting: grey, the first read within a minute', [cards()[0].cls, cards()[0].value, cards()[0].sub, cards()[1].value],
     ['', 'waiting', 'first read within a minute', '-']);
@@ -486,7 +493,7 @@ check('RADIUS clients off, a run that failed with none of its clients there: not
 /* what the API gives comes escaped; markup in it is shown, never run */
 status(Object.assign({}, base, {state: 'failing', error: {code: 'http', detail: 'a&lt;img src=x onerror=alert(1)&gt;', status: 500}}));
 check('an error with markup: written as text', element('ow-cards').children[0].children[3].inner,
-    'Server answered with an error: a&lt;img src=x onerror=alert(1)&gt;');
+    'Server answered with an error: ' + whole('a&lt;img src=x onerror=alert(1)&gt;'));
 
 status({state: 'unreadable', enabled: false, read: false, error: {code: 'config', detail: '', status: null}});
 check('this firewall\'s configuration not read: one red card that says so, not "off"', cards().map(c => [c.cls, c.value, c.sub]),
@@ -519,7 +526,7 @@ const points = element('grid-points').grid.options.formatters;
 const clients = element('grid-clients').grid.options.formatters;
 const row = {id: 'a', name: 'ap-<b>hall</b>', organization: 'Lab', health: 'critical', config: 'error', config_error: 'uci: <parse> error',
     clients: 1200, last_ip: '192.0.2.21', radius: 'covered', radius_by: 'switches'};
-check('a name with markup: written as text', points.text({id: 'name'}, row), 'ap-&lt;b&gt;hall&lt;/b&gt;');
+check('a name with markup: written as text', points.text({id: 'name'}, row), bdi('ap-&lt;b&gt;hall&lt;/b&gt;'));
 check('empty: a dash', points.text({id: 'model'}, row), '-');
 check('health: OpenWISP\'s word, its colour', [points.health({}, row), points.health({}, {health: 'ok'}), points.health({}, {health: 'new-word'}),
     points.health({}, {health: ''})], ['<span class="text-danger">critical</span>', '<span class="text-success">ok</span>', 'new-word', '-']);
@@ -527,11 +534,11 @@ check('configuration: its word, the error as its title and red; none a dash', [p
     points.config({}, {config: ''})], ['<span class="text-danger" title="uci: &lt;parse&gt; error">error</span>', '<span>applied</span>', '-']);
 check('the clients count: as a number of the reader\'s locale', points.count({id: 'clients'}, row), (1200).toLocaleString());
 check('RADIUS: each state in words, the entry or address named', ['client', 'covered', 'shared', 'own', 'none', 'deactivated', '', 'odd'].map(
-    s => points.radius({}, {radius: s, radius_by: 'X'})), ['client X', 'covered by your client X', 'shares the address of X',
-    'this firewall&#039;s address X, left out'.replace('&#039;', '\''), 'no address', 'deactivated', '-', '-']);
+    s => points.radius({}, {radius: s, radius_by: 'X'})), ['client ' + bdi('X'), 'covered by your client ' + bdi('X'),
+    'shares the address of ' + bdi('X'), 'this firewall\'s address ' + bdi('X') + ', left out', 'no address', 'deactivated', '-', '-']);
 check('a client: the standard named, its start in the reader\'s time, markup as text', [clients.standard({}, {standard: '6'}),
     clients.standard({}, {standard: ''}), clients.since({}, {since: at}), clients.since({}, {since: null}),
-    clients.text({id: 'vendor'}, {vendor: 'a<i>b'})], ['Wi-Fi 6', '-', when, '-', 'a&lt;i&gt;b']);
+    clients.text({id: 'vendor'}, {vendor: 'a<i>b'})], ['Wi-Fi 6', '-', bdi(when), '-', bdi('a&lt;i&gt;b')]);
 
 /* Apply */
 asked.length = 0;
