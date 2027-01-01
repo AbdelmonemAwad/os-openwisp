@@ -13,6 +13,10 @@ setting of os-xgs-npu.
 Plugin Changelog
 ================
 
+1.0.1
+
+* On an Arabic page a date and the server's own words keep their order
+
 1.0.0
 
 * Initial release

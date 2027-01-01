@@ -10,7 +10,7 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 PLUGIN_NAME=		openwisp
-PLUGIN_VERSION=		1.0.0
+PLUGIN_VERSION=		1.0.1
 PLUGIN_COMMENT=		Access points of your OpenWISP server shown in OPNsense
 PLUGIN_MAINTAINER=	eg2@live.com
 
