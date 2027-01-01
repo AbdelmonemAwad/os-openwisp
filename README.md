@@ -22,9 +22,10 @@
 
 The access points of an OpenWISP server you run elsewhere - their health, their configuration's state and the Wi-Fi clients on them - read from its REST API once a minute and shown in OPNsense; and, where asked, the access points made clients of os-freeradius.
 
-> **1.0.0, the first release (2026-12-29):** the reading of an OpenWISP server and its page, and the
-> access points as clients of os-freeradius ([its
-> notes](https://github.com/AbdelmonemAwad/os-openwisp/releases/tag/v1.0.0)). Off by default. Tried on
+> **1.0.1, the latest (2027-01-01):** an Arabic page keeps its dates and names whole ([its
+> notes](https://github.com/AbdelmonemAwad/os-openwisp/releases/tag/v1.0.1)). 1.0.0, the first release
+> (2026-12-29): the reading of an OpenWISP server and its page, and the access points as clients of
+> os-freeradius. Off by default. Tried on
 > two appliances with a stand-in server on 2026-11-22, against a running OpenWISP server
 > (docker-openwisp 26.09.5) from the second XGS 3300 on 2026-11-29, and with os-freeradius on the
 > XGS 136 on 2026-12-29, still without an OpenWrt access point: what was run is under

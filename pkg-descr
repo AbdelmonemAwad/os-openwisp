@@ -13,6 +13,15 @@ setting of os-xgs-npu.
 Plugin Changelog
 ================
 
+1.0.1
+
+* With the interface in Arabic the time of the last read was drawn in
+  pieces, "PM 7:06:00 ,1/1/2027", in the card Server, in the line under
+  the cards and in the column of the clients. A date, the server's name,
+  the names and addresses in the tables and the words of an error now
+  keep their own order in a line that runs from right to left. On a page
+  in another language nothing changes (#16)
+
 1.0.0
 
 * Initial release
