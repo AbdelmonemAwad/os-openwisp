@@ -120,7 +120,7 @@
             if (said === undefined) {
                 return detail || plain(error.code);
             }
-            return plain(said) + (detail && error.code !== 'unreadable' ? ' ' + detail : '');
+            return plain(said) + (detail && error.code !== 'unreadable' ? ' ' + whole(detail) : '');
         }
 
         /* an access point's health and configuration, by OpenWISP's own words for them */
@@ -152,8 +152,19 @@
             return n === null || n === undefined || n === '' ? '-' : Number(n).toLocaleString();
         }
 
+        /* a date, a name or the system's own words are one piece: in a line that runs from right to left each
+           keeps its own order */
+        function whole(text) {
+            return '\u2068' + text + '\u2069';
+        }
+
+        /* text with such pieces in it: each in an element of its own, so that none is copied with a mark */
+        function put($where, text) {
+            return $where.html($('<span/>').text(text).html().replace(/\u2068/g, '<bdi>').replace(/\u2069/g, '</bdi>'));
+        }
+
         function when(ts) {
-            return ts ? new Date(ts * 1000).toLocaleString() : '-';
+            return ts ? whole(new Date(ts * 1000).toLocaleString()) : '-';
         }
 
         /* the host of the server's address, for the lines */
@@ -167,7 +178,7 @@
             if (!text) {
                 $(id).hide().text('');
             } else {
-                $(id).text(text).show();
+                put($(id), text).show();
             }
         }
 
@@ -185,7 +196,7 @@
                         + ' ' + plain("{{ lang._('The check looks again within the hour; each look, and what it found, is in the system log under os-openwisp.') }}")];
                 }
                 if (r.status === 'failed' && (r.clients > 0 || r.applied === false)) {
-                    return [true, plain("{{ lang._('RADIUS clients could not be put in order:') }}") + ' ' + plain(r.error)];
+                    return [true, plain("{{ lang._('RADIUS clients could not be put in order:') }}") + ' ' + whole(plain(r.error))];
                 }
                 return [false, plain("{{ lang._('RADIUS: the access points can be made clients of Services: FreeRADIUS (Settings, RADIUS clients); OPNsense can take the server\'s own RADIUS for its logins in System: Access: Servers.') }}"), true];
             }
@@ -195,14 +206,14 @@
             if (r.installed && r.status === 'held') {
                 const found = plain(r.error || '').replace(/[\s.;]+$/, '');
                 return [true, plain("{{ lang._('RADIUS clients is on, but the self-check switched it off until a later check passes: os-freeradius is installed, and FreeRADIUS is left as it is - no client added, changed or taken out. What the check found:') }}")
-                    + (found ? ' ' + found + '.' : '')
+                    + (found ? ' ' + whole(found) + '.' : '')
                     + ' ' + plain("{{ lang._('The check looks again within the hour; each look, and what it found, is in the system log under os-openwisp.') }}")];
             }
             if (r.installed === false) {
                 return [true, plain("{{ lang._('RADIUS clients is on, but os-freeradius is not installed, so no access point is made a client: it is in System: Firmware: Plugins.') }}")];
             }
             if (r.status === 'failed') {
-                return [true, plain("{{ lang._('RADIUS clients could not be put in order:') }}") + ' ' + plain(r.error)];
+                return [true, plain("{{ lang._('RADIUS clients could not be put in order:') }}") + ' ' + whole(plain(r.error))];
             }
             if (r.status === 'secret' || r.secret === false) {
                 return [true, plain("{{ lang._('RADIUS clients is on without a secret: Settings, RADIUS secret.') }}")];
@@ -230,7 +241,7 @@
                 warn = true;
             }
             if (r.foreign && r.foreign.length) {
-                text += ' ' + plain("{{ lang._('Your own clients with a name beginning openwisp-, left as they are: %s.') }}").replace('%s', r.foreign.map(plain).join(', '));
+                text += ' ' + plain("{{ lang._('Your own clients with a name beginning openwisp-, left as they are: %s.') }}").replace('%s', r.foreign.map(plain).map(whole).join(', '));
             }
             return [warn, text];
         }
@@ -283,7 +294,7 @@
 
             /* an Apply that found a read under way: what it saved is put in force by the next minute's read */
             line('#ow-busy', data.busy ? plain("{{ lang._('A read was under way: what Apply saved takes effect with the next minute\'s read.') }}") : '');
-            line('#ow-read', data.enabled && data.url ? plain("{{ lang._('Read from %s every minute.') }}").replace('%s', host(data.url)) : '');
+            line('#ow-read', data.enabled && data.url ? plain("{{ lang._('Read from %s every minute.') }}").replace('%s', whole(host(data.url))) : '');
             line('#ow-stale', data.state === 'failing' && has ?
                 plain("{{ lang._('Shown: the read of %s - the server has not answered since.') }}").replace('%s', when(data.at)) : '');
             line('#ow-orgs', has && data.organizations_error ?
@@ -294,7 +305,7 @@
             const r = radius_line(data);
             line('#ow-radius', r[2] ? '' : r[1]);
             $('#ow-radius').toggleClass('text-warning', r[0]);
-            $('#ow-radius-help-text').text(r[2] ? r[1] : '');
+            put($('#ow-radius-help-text'), r[2] ? r[1] : '');
             $('#ow-radius-help').toggle(!!r[2]);
             line('#ow-noclients', has && data.monitoring === false ?
                 plain("{{ lang._('Server has no monitoring module: it reports no health and no clients.') }}") : '');
@@ -332,7 +343,12 @@
 
         /* the grids' cells: every value written as text */
         function cell(value) {
-            return value === null || value === undefined || value === '' ? '-' : $('<span/>').text(plain(value)).html();
+            return value === null || value === undefined || value === '' ? '-' : put($('<span/>'), plain(value)).html();
+        }
+
+        /* a name or an address, in a cell of its own or not: one piece */
+        function piece(value) {
+            return value === null || value === undefined || value === '' ? '-' : cell(whole(plain(value)));
         }
 
         $('#grid-points').UIBootgrid({
@@ -341,7 +357,7 @@
                 selection: false,
                 formatters: {
                     text: function (column, row) {
-                        return cell(row[column.id]);
+                        return piece(row[column.id]);
                     },
                     health: function (column, row) {
                         const found = healths[row.health];
@@ -369,7 +385,7 @@
                         if (said === undefined) {
                             return '-';
                         }
-                        return cell(plain(said).replace('%s', plain(row.radius_by)));
+                        return cell(plain(said).replace('%s', whole(plain(row.radius_by))));
                     }
                 }
             }
@@ -381,7 +397,7 @@
                 selection: false,
                 formatters: {
                     text: function (column, row) {
-                        return cell(row[column.id]);
+                        return piece(row[column.id]);
                     },
                     standard: function (column, row) {
                         return row.standard ? cell('Wi-Fi ' + row.standard) : '-';
