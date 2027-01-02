@@ -39,6 +39,11 @@
     /* each tab's one line of context; the full help switch at the end of the line */
     .ow-bar { padding: 10px 15px; }
     .ow-bar .pull-right > * { margin-inline-start: 6px; }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
 </style>
 
 <script>
@@ -76,6 +81,22 @@
             });
         }
         /* KIT-JS-END */
+
+        /* HELP-BEGIN */
+        /* "full help" of a tab: OPNsense 26.7.3 and later opens the help of the form around the switch, and around this one
+           there is none. So the page opens what stands in no form, and keeps the switches of its tabs alike. */
+        function full_help() {
+            const outside = function () {
+                return $(this).closest('form[id^="frm"]').length === 0;
+            };
+            const $switches = $('[id*="show_all_help"]').filter(outside);
+            $switches.click(function () {
+                const on = $(this).hasClass('fa-toggle-on');
+                $switches.toggleClass('fa-toggle-on text-success', on).toggleClass('fa-toggle-off text-danger', !on);
+                $('[data-for*="help_for"]').filter(outside).toggleClass('show', on).toggleClass('hidden', !on);
+            });
+        }
+        /* HELP-END */
 
         /* the server's card, by status.py's state: [class, value, sub-line] */
         const states = {
@@ -355,6 +376,7 @@
             search: '/api/openwisp/service/points',
             options: {
                 selection: false,
+                responsive: true,
                 formatters: {
                     text: function (column, row) {
                         return piece(row[column.id]);
@@ -395,6 +417,7 @@
             search: '/api/openwisp/service/clients',
             options: {
                 selection: false,
+                responsive: true,
                 formatters: {
                     text: function (column, row) {
                         return piece(row[column.id]);
@@ -477,6 +500,7 @@
         cards_wait('#ow-cards', ["{{ lang._('Server') }}", "{{ lang._('Access points') }}", "{{ lang._('Problem or critical') }}",
             "{{ lang._('Clients now') }}"]);
         refresh();
+        full_help();
         keep_tab();
     });
 </script>

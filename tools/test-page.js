@@ -55,7 +55,8 @@ function check(name, got, want) {
 /* --- the script, as the template compiles it in English --------------------------------------------- */
 
 const volt = fs.readFileSync(VOLT, 'utf8');
-let script = volt.split('<script>')[1].split('</script>')[0].replace(/\{#[\s\S]*?#\}/g, '');
+/* the switch of full help has a test of its own: test-help.js */
+let script = volt.split('<script>')[1].split('</script>')[0].replace('full_help();', '').replace(/\{#[\s\S]*?#\}/g, '');
 const BS = String.fromCharCode(92);
 /* Volt escapes what lang._() gives as HTML: an apostrophe comes out as &#039; - so does this */
 script = script.replace(/\{\{\s*lang\._\('((?:[^'\\]|\\.)*)'\)\s*\}\}/g, function (all, text) {
