@@ -22,8 +22,9 @@
 
 The access points of an OpenWISP server you run elsewhere - their health, their configuration's state and the Wi-Fi clients on them - read from its REST API once a minute and shown in OPNsense; and, where asked, the access points made clients of os-freeradius.
 
-> **1.0.1, the latest (2027-01-01):** an Arabic page keeps its dates and names whole ([its
-> notes](https://github.com/AbdelmonemAwad/os-openwisp/releases/tag/v1.0.1)). 1.0.0, the first release
+> **1.0.2, the latest (2027-01-02):** *full help* opens the help of the tab again ([its
+> notes](https://github.com/AbdelmonemAwad/os-openwisp/releases/tag/v1.0.2)). 1.0.1 (2027-01-01): an
+> Arabic page keeps its dates and names whole. 1.0.0, the first release
 > (2026-12-29): the reading of an OpenWISP server and its page, and the access points as clients of
 > os-freeradius. Off by default. Tried on
 > two appliances with a stand-in server on 2026-11-22, against a running OpenWISP server

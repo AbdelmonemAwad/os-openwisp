@@ -13,6 +13,16 @@ setting of os-xgs-npu.
 Plugin Changelog
 ================
 
+1.0.2
+
+* The switch "full help" opens the help of the tab again, and closes it.
+  Since OPNsense 26.7.3 it turned green and opened nothing
+  (AbdelmonemAwad/os-xgs-npu#1666)
+* A bar stands under a table only when a column is out of view. There
+  was one that led nowhere. A value, or the name of a column, that is
+  longer than its column goes on in a second line and is no longer cut
+  (AbdelmonemAwad/os-xgs-npu#1661)
+
 1.0.1
 
 * With the interface in Arabic the time of the last read was drawn in
