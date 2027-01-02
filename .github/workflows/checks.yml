@@ -89,6 +89,11 @@ jobs:
       - name: The page's script, under node
         run: node tools/test-page.js
 
+      # "full help" of a tab: OPNsense 26.7.3 and later opens with a switch the help of the form around
+      # it, and a tab's switch stands in none.
+      - name: The switch of full help
+        run: node tools/test-help.js
+
       # install/install.sh copies src/ whole; install/uninstall.sh names what it removes.
       - name: Every file the installer lays down is removed by the uninstaller
         run: sh tools/check-uninstall.sh .
