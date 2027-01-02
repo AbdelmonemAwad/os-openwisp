@@ -13,6 +13,11 @@ setting of os-xgs-npu.
 Plugin Changelog
 ================
 
+1.0.2
+
+* Every column of the tables can be reached in a window of 1280 pixels,
+  and full help opens again
+
 1.0.1
 
 * With the interface in Arabic the time of the last read was drawn in
