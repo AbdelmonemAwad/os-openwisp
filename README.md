@@ -33,6 +33,20 @@ The access points of an OpenWISP server you run elsewhere - their health, their 
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-server-and-its-account">The server and its account</a> &middot; <a href="#radius-clients">RADIUS clients</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
+<p>
+<a href="https://npuforge.org/docs/manual/openwisp/"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-openwisp-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-openwisp-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-openwisp-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-openwisp-narrow-light.svg">
+  <img src="https://npuforge.org/readme/tour/os-openwisp-light.svg" alt="XGS: OpenWISP in OPNsense on an XGS 3300, one tab after the other, and under each page what was measured: 0.08 s for the list of access points from a running OpenWISP server; 1 minute at most until a client the OpenWISP server knows of has its row here; 2.75 s until the page said that the server’s API had stopped; the last list stays, with its time. The access points shown are made up." width="100%">
+</picture></a>
+</p>
+
+**Its page** on the second XGS 3300, one tab after the other, and under each what was measured. The access points and
+their clients here are made up; the times were measured with a running OpenWISP server. What each part of it does,
+step by step: [the user guide](https://npuforge.org/docs/manual/openwisp/).
+
 ## What it does
 
 **Services: OpenWISP** (XGS: OpenWISP, order 68, when os-xgs-npu is installed), one page, off by default:
@@ -208,8 +222,6 @@ os-freeradius's own Client model.
   synchronise, so a second firewall keeps its own settings, and both would write their own clients.
 - **the firewall's networks and VLANs offered to the access points** - it would write to the server, with
   an account allowed to change it.
-- **how the page looks** - not judged yet, in either theme. On 2026-12-29 each of its tabs was opened in
-  English and in Arabic, and its words and the browser's console were read.
 - **a plain OPNsense** - not installed on one yet; only on the two appliances below.
 
 ## What is tested
@@ -365,9 +377,12 @@ as it was found.
   and where to delete them; no process, cron line, hook or folder of the plugin stayed;
 - **the page** - each tab opened in English and in Arabic, nothing in the browser's console.
 
+**How the page looks**, on the second XGS 3300 on 2027-01-01: each tab looked at with six made-up access points, on a
+wide screen and at a phone's width, in the light and the dark theme, in English and in Arabic. The pictures of it here
+and in the user guide are from there.
+
 Not tested: an OpenWrt access point (health, configuration state, clients, how soon a change shows,
-Message-Authenticator); the XGS 136 against the running server; a plain OPNsense; and how the page looks, in
-either theme.
+Message-Authenticator); the XGS 136 against the running server; and a plain OPNsense.
 
 ## Installation
 
